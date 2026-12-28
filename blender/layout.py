@@ -51,8 +51,9 @@ def natural(x, y):
     hills = np.clip(fbm(x, y, 1/620, 7, 3, True, .47), 0, 1)**1.35
     rock = fbm(x, y, 1/40, 3, 9)
     h = np.where(d < 0, -14*np.clip(-d/55, 0, 1), 0)
-    h = h + 9*sm(0, 22, d)*(1+.5*rock) + sm(30, 620, d)*(26+hills*(185+430*far)) + 6*fbm(x, y, 1/70, 5, 21)*sm(5, 80, d)
-    crag = np.clip(fbm(x, y, 1/105, 4, 121, True, .55), 0, 1); h = h + 30*(crag**2)*sm(60, 190, d)*(.35+.65*sm(-.15, .25, fbm(x, y, 1/260, 2, 131)))      # rocky ribs
+    ax, ay = x+400, y-300; al = -.839*ax-.545*ay; pe = .545*ax-.839*ay; vista = .86*np.exp(-(pe/(70+al.clip(0)*.12))**2)*sm(120, 300, al)*(1-sm(900, 1200, al)); hills = hills*(1-vista)      # valley opening the sunset view from the tunnel exit
+    h = h + 9*sm(0, 22, d)*(1+.5*rock) + sm(30, 620, d)*(26*(1-.5*vista)+hills*(185+430*far)) + 6*fbm(x, y, 1/70, 5, 21)*sm(5, 80, d)
+    crag = np.clip(fbm(x, y, 1/105, 4, 121, True, .55), 0, 1); h = h + 30*(crag**2)*(1-vista)*sm(60, 190, d)*(.35+.65*sm(-.15, .25, fbm(x, y, 1/260, 2, 131)))      # rocky ribs
     h = h + 135*G2(x, y, -150, 345, 190, 130)             # tunnel mountain
     h = h + (56+9*fbm(x, y, 1/45, 3, 88))*G2(x, y, 585, -78, 92, 98)*sm(4, 60, d)   # village hill on the cape
     h = h + 9*G2(x, y, 838, -352, 36, 40)*sm(0, 14, d)    # lighthouse rock

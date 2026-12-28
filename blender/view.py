@@ -20,6 +20,14 @@ def simple(m):
     for k in list(b.inputs['Base Color'].links) if n in ('Terrain', 'Road', 'Curb', 'Concrete', 'Steel', 'TunnelWall') else []: nt.links.remove(k)
     def noise(sc): k = N_('ShaderNodeTexNoise'); L(pos.outputs['Position'], k.inputs['Vector']); k.inputs['Scale'].default_value = sc; k.inputs['Detail'].default_value = 6; return k.outputs[0]
     b.inputs['Roughness'].default_value = .85
+    for nd in list(nt.nodes):                             # the glTF importer multiplies COLOR_0 into the base colour: bypass
+        if nd.type in ('VERTEX_COLOR', 'ATTRIBUTE') and nd != vc:
+            for l in list(nd.outputs[0].links):
+                mx = l.to_node; ot = [i for i in mx.inputs if i.type == 'RGBA' and i.links and i.links[0].from_node != nd]; ds = [q.to_socket for o_ in mx.outputs for q in o_.links]
+                if ot: src = ot[0].links[0].from_socket; [L(src, d_) for d_ in ds]
+                elif mx.type != 'SEPARATE_COLOR':
+                    cst = [i for i in mx.inputs if i.type == 'RGBA' and not i.links]
+                    for d_ in ds: nt.links.remove(d_.links[0]); d_.default_value = cst[0].default_value if cst else (.8,.8,.8,1)
     if n == 'Terrain':
         sx = N_('ShaderNodeSeparateXYZ'); L(pos.outputs['Normal'], sx.inputs[0]); vx = N_('ShaderNodeSeparateColor'); L(vc.outputs[0], vx.inputs[0])
         soil = mix(rng_(noise(.12), .4, .6), (.17,.13,.075), (.10,.11,.045)); rock = mix(rng_(noise(.5), .35, .65), (.20,.16,.12), (.38,.32,.25)); c = mix(rng_(sx.outputs[2], .85, .70), soil, rock); L(mix(rng_(vx.outputs[2], .55, .9), c, (.30,.26,.21)), b.inputs['Base Color'])

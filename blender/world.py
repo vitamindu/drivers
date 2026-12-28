@@ -10,7 +10,7 @@ print('length', N*DS, 'min radius', 1/np.abs(K).max(), 'z', P[:, 2].min(), P[:, 
 H, FH = fields(); AO = np.clip(1-(gaussian_filter(H, 5)-H)*.045, .35, 1.); FAO = np.clip(1-(gaussian_filter(FH, 2)-FH)*.012, .4, 1)
 
 reset()
-M = {k: mat(k) for k in ('Terrain', 'Road', 'Concrete', 'Steel', 'Curb', 'TunnelWall', 'Lamp', 'White', 'Red', 'Dark')}
+M = {k: mat(k, c) for k, c in dict(Terrain=(.2,.17,.11), Road=(.05,.05,.05), Concrete=(.4,.38,.34), Steel=(.5,.5,.5), Curb=(.7,.7,.7), TunnelWall=(.4,.38,.34), Lamp=(1,.8,.5), White=(.78,.77,.74), Red=(.52,.03,.022), Dark=(.02,.02,.022)).items()}
 ALL = []
 def grid_obj(name, V, F, m, col=None, uv=None, smooth=True, nrm=None):
     o = mesh_obj(name, V, F, [m], smooth=smooth); me = o.data; li = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', li)
@@ -190,7 +190,7 @@ for k, n in cnt.items():
         if k in ('pine', 'oak'): ok &= ~sea & ~(cst & (d < 24)) & ~((j > br[1]) & (j < 680) & (la_ < 0))            # keep the sea view open
         if k == 'cypress': ok &= ~sea | (r < .06)
         if k == 'bush': ok &= ~sea | (r < .55)
-        ok &= {'pine': (sl < .75) & (dn > -.05) & (r < .8), 'cypress': (sl < .6) & ((dn < -.02) | vill), 'oak': (sl < .7) & (dn > -.12), 'palm': (sl < .6) & (P[j, 1] < -200) & ~sea, 'bush': sl < .95, 'grass': sl < .85}[k]
+        ok &= {'pine': (sl < .75) & (dn > -.05) & (r < .8), 'cypress': (sl < .6) & ((dn < -.02) | vill), 'oak': (sl < .7) & (dn > -.12), 'palm': (sl < .6) & (P[j, 1] < -200) & ~sea & ~((la_ > 0) & (la_ < 45) & ((j > N-28) | (j < 62))), 'bush': sl < .95, 'grass': sl < .85}[k]
         w = np.where(ok)[0][:max(0, n-got)]
         for q_ in w: SC.append((KIND.index(k), x[q_], z[q_], -y[q_], rng.random(), rng.random(), float(sunvis(x[q_:q_+1], y[q_:q_+1], z[q_:q_+1]+2)[0]) if k != 'grass' else float(smp(SV, x[q_:q_+1], y[q_:q_+1])[0])))
         got += len(w)
