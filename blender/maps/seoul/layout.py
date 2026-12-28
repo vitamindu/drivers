@@ -6,28 +6,33 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter1d, gaussian_filter, map_coordinates
 OUT = ASSETS; TEX = os.path.join(RAW, 'tex'); os.makedirs(TEX, exist_ok=True)
 SUN_EL, SUN_AZ = math.radians(7), math.radians(196)      # afterglow in the west-south-west, straight ahead on the river road
-HALF, WALL = 11.5, 12.25
-# ------------------------------------------------------------------ centre line: polygon corners with fillet radius
-CORNERS = [(-735,-430,72), (745,-430,64), (470,325,300), (512,592,62), (215,572,600), (-150,602,74), (-36,405,150), (-128,142,104), (-430,151,900), (-735,142,66)]
-HEIGHTS = [(-560,-430,11), (0,-430,11.4), (620,-430,11), (735,-400,11.4), (700,-300,12.5), (650,-165,16.5), (590,-10,18.6), (540,130,16.5), (480,290,12.6), (505,500,13.2), (440,590,13.6), (215,573,16.5), (60,585,23), (-60,590,28.5), (-90,540,32), (-50,450,36.5), (-50,330,40.5), (-85,250,38.5), (-130,170,34), (-250,142,28.5), (-430,151,19), (-600,142,14), (-700,130,14.4), (-735,60,16), (-735,-20,17.5), (-735,-130,16), (-735,-300,11.6)]
-START = (-470, -430)
-def _fillet():
-    V = np.array(CORNERS, float); n = len(V); out = []
+HALF, WALL = 17., 17.75; EDGE = HALF+2.1; CLEAR = HALF+1.3      # half road, wall line, end of the asphalt / bank, clear zone
+# ------------------------------------------------------------------ centre line: turning circles joined by their common tangents
+#            centre x, y, radius (+ left, - right), road height at the middle of the turn
+CIRC = dict(
+    se1=(20,-466,-66,11), se2=(134,-494,54,11.2), se3=(276,-496,-84,12.4), se4=(408,-398,60,11.4), se5=(374,-262,-70,13), brA=(200,-32,212,18), brB=(638,140,-240,17.6),        # Gangnam blocks, rainbow bridge
+    bou=(306,232,84,13), kwa=(222,372,-50,12.4), gate=(300,532,88,13.2), gat2=(292,556,56,13.8), buk1=(166,590,-52,18.5), buk2=(62,576,47,24.5), buk3=(-42,618,-58,31.5),             # boulevard, palace gate, Bukchon esses
+    nam1=(-160,602,52,40.5), nam2=(-92,460,-46,49), nam3=(-214,350,58,45), tun=(-120,60,-215,37), riv0=(-20,176,-50,28), riv1=(-190,-76,225,17.5),                                     # Namsan hairpins, tunnel, river road
+    han=(-372,-22,142,17), ap1=(-336,-226,-54,11.6), ap2=(-400,-330,50,11), ap3=(-365,-290,110,11))                                                                               # curved arch bridge, apartments
+START = (-255, -400)
+def _path():
+    C = list(CIRC.items()); n = len(C); D = []
+    for i in range(n):                                     # tangent from circle i to circle i+1
+        (xa, ya, ra, _), (xb, yb, rb, _) = C[i][1], C[(i+1) % n][1]; v = np.array([xb-xa, yb-ya], float); k = rb-ra; L = math.sqrt(max(v@v-k*k, 1)); a = math.atan2(v[1], v[0])-math.atan2(k, L); D.append((a, L))
+    out = []; info = []
     for i in range(n):
-        p, a, b, r = V[i, :2], V[i-1, :2], V[(i+1) % n, :2], V[i, 2]; u, w = (p-a)/np.linalg.norm(p-a), (b-p)/np.linalg.norm(b-p)
-        th = math.acos(np.clip(u@w, -1, 1)); tl = r*math.tan(th/2); s = np.sign(u[0]*w[1]-u[1]*w[0]); c = p-u*tl+np.array([-u[1], u[0]])*s*r; a0 = math.atan2(*(p-u*tl-c)[::-1])
-        out += [c+r*np.array([math.cos(a0+s*th*k), math.sin(a0+s*th*k)]) for k in np.linspace(0, 1, 40)]
-    return np.array(out)
+        name, (x, y, r, z) = C[i]; a0, a1 = D[i-1][0], D[i][0]; t = ((a1-a0)*np.sign(r)) % (2*math.pi); t = t if t < 5.8 else t-2*math.pi; th = a0+np.sign(r)*np.linspace(0, t, 60); q = np.c_[x+r*np.sin(th), y-r*np.cos(th)]; out.append(q); info.append((name, q[30], z, math.degrees(t)*np.sign(r), D[i][1]))
+    return np.concatenate(out), info
 def _resample(q, ds):
     q = np.vstack([q, q[:1]]); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; n = int(round(L[-1]/ds)); s = np.arange(n)*L[-1]/n
     return np.stack([np.interp(s, L, q[:, i]) for i in range(q.shape[1])], 1), L[-1]/n
-_q, _ = _resample(_fillet(), .5); _q = gaussian_filter1d(_q, 36, axis=0, mode='wrap')
+_q, _ = _resample(_path()[0], .5); _q = gaussian_filter1d(_q, 36, axis=0, mode='wrap')
 _q = np.roll(_q, -np.argmin(np.hypot(_q[:, 0]-START[0], _q[:, 1]-START[1])), 0); _p, DS = _resample(_q, 2.); N = len(_p); S = np.arange(N)*DS
-_h = sorted((float(S[np.argmin(np.hypot(_p[:, 0]-x, _p[:, 1]-y))]), z) for x, y, z in HEIGHTS); _k = np.array([(s+o, z) for o in (-N*DS, 0, N*DS) for s, z in _h])
+_h = sorted((float(S[np.argmin(np.hypot(_p[:, 0]-x, _p[:, 1]-y))]), z) for _, (x, y), z, _, _ in _path()[1]); _k = np.array([(s+o, z) for o in (-N*DS, 0, N*DS) for s, z in _h])
 _z = gaussian_filter1d(PchipInterpolator(_k[:, 0], _k[:, 1])(S), 24, mode='wrap'); P = np.c_[_p, _z]
 T = np.roll(P, -1, 0)-np.roll(P, 1, 0); T /= np.linalg.norm(T, axis=1, keepdims=True); LN = np.stack([-T[:, 1], T[:, 0], 0*T[:, 0]], 1); LN /= np.linalg.norm(LN, axis=1, keepdims=True)
 ang = np.unwrap(np.arctan2(T[:, 1], T[:, 0])); K = gaussian_filter1d(((np.roll(ang, -1)-np.roll(ang, 1)+np.pi) % (2*np.pi)-np.pi)/(2*DS), 4, mode='wrap')
-bank = gaussian_filter1d(np.clip(-K*12, -.07, .07), 12, mode='wrap')
+bank = gaussian_filter1d(np.clip(-K*7, -.06, .06), 12, mode='wrap')
 # ------------------------------------------------------------------ height field
 def perlin(x, y, seed):
     r = np.random.default_rng(seed); p = r.permutation(512); p = np.r_[p, p]; a = r.random(512)*2*np.pi; gx, gy = np.cos(a), np.sin(a)
@@ -42,7 +47,8 @@ def fbm(x, y, f, o, seed, ridged=False, gain=.5):
     return s/n
 G2 = lambda x, y, cx, cy, sx, sy: np.exp(-((x-cx)/sx)**2-((y-cy)/sy)**2)
 sm = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a), 0, 1))
-TOWER = (-104, 306)                                       # N Seoul Tower on the summit, right over the tunnel
+TOWER = (-98, 344)                                        # N Seoul Tower on the summit, between the switchbacks
+TOPZ = 106.
 def river(x, y):
     """distance to the river's shore line, negative in the water"""
     far = np.maximum(np.abs(x-0)-900, 0); yc = -18+10*np.sin(x/260)+.00022*far**2*np.sign(-x)*.5+.10*far; return np.abs(y-yc)-(122+6*np.sin(x/170+1)+.03*far)
@@ -62,30 +68,38 @@ def natural(x, y):
     h = h+nor*(pk*(.45+.85*gran**1.1)+110*hill2)
     h = h+sm(1900, 4200, -y)*(120+330*hill2**1.4)+(sm(2600, 5000, x)+sm(2600, 5000, -x))*sm(500, 1200, np.abs(d))*(40+300*hill2**1.4)
     return h
-def near_i(cond): i = np.where(cond)[0]; return int(i[0]), int(i[-1])
+def near_i(cond): i = np.where(cond)[0]; return (int(i[0]), int(i[-1])) if len(i) else (3, 9)
 idx = np.arange(N); tree = cKDTree(P[:, :2]); _rv = river(P[:, 0], P[:, 1])
-tu = near_i((np.hypot(P[:, 0]+60, P[:, 1]-300) < 200) & (P[:, 1] < 396) & (P[:, 1] > 216) & (P[:, 0] > -200))
-br = near_i((_rv < 30) & (P[:, 0] > 300)); br2 = near_i((_rv < 16) & (P[:, 0] < -650) & (P[:, 1] < 118))       # Banpo-style bridge; white arch bridge
+IX = {n: int(tree.query(p)[1]) for n, p, *_ in _path()[1]}                # sample at the middle of every named turn
+_in = lambda a, b: (idx > IX[a]) & (idx < IX[b])
+tu = (IX['tun']-58, IX['tun']+44)
+br = near_i((_rv < 26) & _in('se4', 'bou')); br2 = near_i((_rv < 18) & _in('riv1', 'ap1'))       # rainbow bridge; curved arch bridge
 TUN = (idx >= tu[0]) & (idx <= tu[1]); BR1 = (idx >= br[0]) & (idx <= br[1]); BR2 = (idx >= br2[0]) & (idx <= br2[1]); BRI = BR1 | BR2
 OI = np.where(~(TUN | BRI))[0]; opent = cKDTree(P[OI][:, :2])
 def latof(x, y, i): return (x-P[i, 0])*LN[i, 0]+(y-P[i, 1])*LN[i, 1]
 def sec(x, y): return int(tree.query((x, y))[1])
-I_SE, I_GATE, I_HILL, I_RIV, I_SW = [sec(*c[:2]) for c in (CORNERS[1], CORNERS[3], CORNERS[5], CORNERS[9], CORNERS[0])]
-# paved (urban) stretches per side, as sample masks: +1 left, -1 right
+# pavement beside the road per side (URB, +1 left, -1 right) and stretches whose whole surroundings are flat city blocks (FLAT)
 def _span(a, b): m = np.zeros(N, bool); m[a:b] = True; return m
-URB = {1: _span(0, br[0]-6) | _span(br[1]+10, I_GATE+190) | _span(br2[1]+22, N), -1: _span(0, br[0]-6) | _span(br[1]+10, I_GATE+178) | _span(br2[1]+22, N)}
+FLAT = _span(0, br[0]-7) | _span(br[1]+9, IX['buk1']+12) | _span(IX['ap1']-22, N); _u = FLAT | _span(IX['buk1'], IX['nam1']-20)
+URB = {1: _u, -1: _u}; WALK, FRONT = EDGE+7., EDGE+7.3               # outer edge of the pavement, building line
+BC = lambda l: np.clip(l, -EDGE, EDGE)                    # the bank is applied up to the edge of the asphalt
+_CH = [OI[a:a+45] for a in range(0, len(OI), 45)]; _CT = [cKDTree(P[c][:, :2]) for c in _CH]
+def roadfield(x, y):
+    """road height (with bank) blended over all stretches nearby: exact beside a road, smooth halfway between two"""
+    X = np.stack([x, y], 1); W_ = np.zeros(len(x)); Z = np.zeros(len(x))
+    for c, t in zip(_CH, _CT):
+        d, k = t.query(X, distance_upper_bound=260); ok = np.isfinite(d); i = c[np.where(ok, k, 0)]; w = np.where(ok, np.maximum(d-EDGE, .6)**-2.5, 0); la = latof(x, y, i); W_ += w; Z += w*(P[i, 2]+bank[i]*BC(la)*np.clip((60-np.abs(la))/30, 0, 1))
+    return np.where(W_ > 0, Z/np.maximum(W_, 1e-12), 0)
 def ground(x, y):
     x = np.asarray(x, float); y = np.asarray(y, float); sh = x.shape; x = x.ravel(); y = y.ravel(); X = np.stack([x, y], 1); h = natural(x, y)
-    d, i = opent.query(X, distance_upper_bound=400); ok = np.isfinite(d); i = OI[np.where(ok, i, 0)]
-    la = latof(x, y, i); u = np.where(la > 0, URB[1][i], URB[-1][i]); d = np.where(u, np.maximum(0, d-46), d)           # flat city blocks beside the paved stretches
-    rz = P[i, 2]+bank[i]*np.clip(la, -13, 13)*np.where(np.abs(la) > 40, 0, 1); rough = 1+.35*fbm(x, y, 1/28, 4, 33); ledge = fbm(x, y, 1/17, 3, 63); c = np.where(u, .62, .38)
-    up = rz-c+np.maximum(0, d-15.5)*.85*rough+np.maximum(0, d-36)*1.1+np.clip((d-19)/10, 0, 1)*2.6*ledge
-    dn = rz-c-np.maximum(0, d-15)*.60*rough
+    d, i = opent.query(X, distance_upper_bound=400); ok = np.isfinite(d); i = OI[np.where(ok, i, 0)]; u = FLAT[i]; ub = URB[1][i]
+    rz = roadfield(x, y); d0 = d; d = np.where(u, np.maximum(0, d-55), d); rough = 1+.35*fbm(x, y, 1/28, 4, 33); ledge = fbm(x, y, 1/17, 3, 63); c = np.where(ub, np.where(d0 < WALK+.4, .62, np.where(u, -.03, .25)), .38)
+    e = EDGE+2; up = rz-c+np.maximum(0, d-e)*.75*rough+np.maximum(0, d-e-20)*1.1+np.clip((d-e-3)/10, 0, 1)*2.2*ledge; dn = rz-c-np.maximum(0, d-e+.5)*.55*rough
     h = np.where(ok, np.clip(h, dn, np.maximum(up, dn)), h)
-    d2, j = tree.query(X, distance_upper_bound=60); ok2 = np.isfinite(d2); j = np.where(ok2, j, 0); along = np.minimum(j-tu[0], tu[1]-j)*DS
-    in_t = ok2 & TUN[j]; h = np.where(in_t, np.maximum(h, P[j, 2]+10.6+np.minimum(along, 60)*.95*rough+np.clip(along/12, 0, 1)*1.6*ledge-np.maximum(0, np.abs(latof(x, y, j))-14.8)*1.1), h)
-    onb = ok2 & BRI[j] & (d2 < 20); h = np.where(onb, np.minimum(h, P[j, 2]-1.2), h); return h.reshape(sh)
-CELL = 5.; x0, x1, y0, y1 = -1120, 1130, -820, 1000
+    d2, j = tree.query(X, distance_upper_bound=70); ok2 = np.isfinite(d2); j = np.where(ok2, j, 0); along = np.minimum(j-tu[0], tu[1]-j)*DS
+    in_t = ok2 & TUN[j]; h = np.where(in_t, np.maximum(h, P[j, 2]+13.4+np.minimum(along, 60)*.95*rough+np.clip(along/12, 0, 1)*1.6*ledge-np.maximum(0, np.abs(latof(x, y, j))-EDGE-1.6)*1.1), h)
+    onb = ok2 & BRI[j] & (d2 < EDGE+7); h = np.where(onb, np.minimum(h, P[j, 2]-1.2), h); r0 = np.hypot(x-TOWER[0], y-TOWER[1]); q = np.clip((46-r0)/20, 0, 1); return (h+(TOPZ-h)*q*q*(3-2*q)).reshape(sh)      # level summit for the tower
+CELL = 5.; x0, x1, y0, y1 = -900, 900, -820, 940
 gx = np.arange(x0, x1+.1, CELL); gy = np.arange(y0, y1+.1, CELL); FC = 60.; fx = np.arange(-5400, 5401, FC)
 _H = _FH = None
 def fields():
@@ -102,18 +116,22 @@ def sunvis(x, y, z):
     while d < 1500:
         hh = hsample(x+sd[0]*d, y+sd[1]*d); v = np.minimum(v, np.clip(.5+(z+.8+d*tanel-hh)/(d*.06+.4), 0, 1)); d *= 1.09; d += 2
     return v
-def at(i, lat, z): i = i % N; return P[i]+LN[i]*lat+np.array([0, 0, z+bank[i]*np.clip(lat, -13, 13)])
+def at(i, lat, z): i = i % N; return P[i]+LN[i]*lat+np.array([0, 0, z+bank[i]*BC(lat)])
 def runs(mask):
     d = np.diff(np.r_[0, mask.astype(int), 0]); return list(zip(np.where(d == 1)[0], np.where(d == -1)[0]))
+# ------------------------------------------------------------------ landmark plots, shared by city.py and landmarks.py
+def _gate():                                              # palace gate: straight ahead of the bridge, where the road is farthest away on all sides
+    i = br[1]+12; p, d = P[i, :2], T[i, :2]/np.linalg.norm(T[i, :2]); t = np.arange(60, 330, 2.); f = tree.query(p+d*t[:, None])[0]; b = np.where((f[1:-1] >= f[:-2]) & (f[1:-1] >= f[2:]) & (t[1:-1] > 90))[0]; return p+d*t[b[0]+1], d
+GATE, GDIR = _gate(); HALLP = np.array([478., 482.]); GOLD = np.array([-172., -232.])
 # ------------------------------------------------------------------ street lamps (props.py puts the poles, bake() the light)
 def _lamps():
     L = []
-    for i in range(8, N-4, 15):                           # one lamp every 30 m, sides alternating
+    for i in range(8, N-4, 13):                           # one lamp every 26 m, sides alternating
         if TUN[max(0, i-3):i+4].any(): continue
-        L.append((i, 1 if (i//15) % 2 else -1))
+        L.append((i, 1 if (i//13) % 2 else -1))
     return L
 LAMPS = _lamps(); LH = 9.6
-_L = [(*at(i, s*11.4, LH-.3), 2.6, 9.) for i, s in LAMPS]          # x, y, z, strength, falloff radius
+_L = [(*at(i, s*(HALF-.3), LH-.3), 3.1, 10.) for i, s in LAMPS]          # x, y, z, strength, falloff radius
 _kd = None
 def add_light(x, y, z, k, r):
     global _kd; _L.append((x, y, z, k, r)); _kd = None
@@ -127,7 +145,7 @@ def bake(V, Nn=None):
     if Nn is not None: c = np.einsum('nkd,nd->nk', A[j, :3]-V[:, None], np.asarray(Nn))/np.maximum(d, .1); e = e*np.clip(.35+.75*c, .12, 1)
     s = e.sum(1); return s/(1+.55*s)
 if __name__ == '__main__':
-    g = np.gradient(P[:, 2], DS); print('N', N, 'length', N*DS, 'min R', 1/np.abs(K).max(), 'z', P[:, 2].min(), P[:, 2].max(), 'grade', g.min(), g.max(), 'tunnel', tu, (tu[1]-tu[0])*DS, 'bridges', br, (br[1]-br[0])*DS, br2, (br2[1]-br2[0])*DS, 'idx SE GATE HILL RIV SW', I_SE, I_GATE, I_HILL, I_RIV, I_SW)
+    print('N', N, 'length', round(N*DS), 'tunnel', tu, round((tu[1]-tu[0])*DS), 'bridges', br, round((br[1]-br[0])*DS), br2, round((br2[1]-br2[0])*DS), IX)
     for sg in (1, -1):
         for a, b in runs(sg*K > 1/500): print('corner', 'L' if sg > 0 else 'R', a, b, 'R', round(1/np.abs(K[a:b]).max()), 'pos', P[(a+b)//2].round())
     from scipy.spatial.distance import cdist

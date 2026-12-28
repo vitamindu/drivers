@@ -27,14 +27,17 @@ class Geo:
         a, b = Vector(a), Vector(b); t = (b-a).normalized(); u = t.orthogonal().normalized(); w = t.cross(u); V = [p+(u*math.cos(k/n*2*math.pi)+w*math.sin(k/n*2*math.pi))*q for p, q in ((a, r0), (b, r1)) for k in range(n)]; s.add(V, [(k, (k+1) % n, (k+1) % n+n, k+n) for k in range(n)]+([tuple(range(n))[::-1], tuple(range(n, 2*n))] if cap else []), m)
     def loft(s, prof, m, cap=True):                        # sections [(y, z0, z1, half width bottom, half width top)]
         V = [p for y, z0, z1, a, b in prof for p in ((-a, y, z0), (a, y, z0), (b, y, z1), (-b, y, z1))]; F = [(i*4+j, i*4+(j+1) % 4, i*4+4+(j+1) % 4, i*4+4+j) for i in range(len(prof)-1) for j in range(4)]; F = [f[::-1] for f in F]+([(0,1,2,3), tuple(len(V)-4+q for q in (3,2,1,0))] if cap else []); s.add(V, F, m)
+    def wheel(s, x0, x1, y, r, hub):                       # tyre tread, outer face and rim
+        for n, a, b, q, m in ((8, x0, x1, r, 'rubber'), (8, x1+.004*np.sign(x1), x1, r*.62, hub)):
+            V = [(x, y+q*math.cos(k/n*2*math.pi), r+q*math.sin(k/n*2*math.pi)) for x in (a, b) for k in range(n)]; f = tuple(range(n, 2*n)) if m == 'rubber' else tuple(range(n)); sd = 1 if x1 > 0 else -1; s.add(V, ([(k, (k+1) % n, (k+1) % n+n, k+n)[::sd] for k in range(n)] if m == 'rubber' else [])+[f[::sd]], m)
     def done(s, name, lamp=.45):
         o = mesh_obj(name, s.V, s.F, [PM, GM] if 1 in s.M else [PM], s.M, smooth=False); me = o.data; li = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', li); me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.array(s.U, np.float32)[li].ravel()); a = me.color_attributes.new('COLOR_0', 'FLOAT_COLOR', 'POINT'); z = np.array(s.V)[:, 2]; c = np.ones((len(z), 4), np.float32); c[:, 1] = .6+.4*np.clip(z/1.2, 0, 1); c[:, 3] = lamp(np.array(s.V)) if callable(lamp) else lamp; a.data.foreach_set('color', c.ravel()); me.color_attributes.active_color_index = 0; PROTO[name] = o; J[name] = []
-# ---- street lamp: tapered pole, arm of 3.5 m towards the road, flat LED head
-G = Geo(); G.cyl((0, 0, -.4), (0, 0, .7), .16, .15, 'dark', 8); G.cyl((0, 0, .7), (0, 0, 9.3), .10, .06, 'grey', 8); [G.cyl(a, b_, .05, .045, 'grey', 5) for a, b_ in (((0, 0, 9.1), (0, -1.6, 9.85)), ((0, -1.6, 9.85), (0, -3.1, 9.95)))]; G.box((0, -3.45, 9.94), (.17, .55, .05), 'grey', .85); G.box((0, -3.45, 9.875), (.14, .46, .012), 'lamp'); G.done('streetlamp', lambda V: np.clip(.15+.8*np.exp(-((V[:, 2]-9)/3.5)**2), 0, 1))
+# ---- street lamp: tapered pole, arm of 4.4 m towards the road, flat LED head
+G = Geo(); G.cyl((0, 0, -.4), (0, 0, .7), .16, .15, 'dark', 8); G.cyl((0, 0, .7), (0, 0, 9.3), .10, .06, 'grey', 8); [G.cyl(a, b_, .05, .045, 'grey', 5) for a, b_ in (((0, 0, 9.1), (0, -2.0, 9.85)), ((0, -2.0, 9.85), (0, -4.0, 9.97)))]; G.box((0, -4.35, 9.96), (.19, .62, .05), 'grey', .85); G.box((0, -4.35, 9.895), (.16, .53, .012), 'lamp'); G.done('streetlamp', lambda V: np.clip(.15+.8*np.exp(-((V[:, 2]-9)/3.5)**2), 0, 1))
 # ---- cars and buses, parked or waiting outside the barrier; front towards -Y
 def car(name, body, taxi=False, suv=False):
     G = Geo(); h = .16 if suv else 0; G.loft([(-2.25, .38, .62, .80, .74), (-2.05, .22, .74+h, .90, .84), (-.95, .20, .93+h, .92, .86), (1.55, .20, .98+h, .92, .86), (2.1, .24, .94+h, .90, .82), (2.28, .42, .82, .84, .78)], body); G.loft([(-1.02, .92+h, .94+h, .84, .82), (-.30, .92+h, 1.40+h, .84, .64), (.95, .92+h, 1.43+h, .84, .64), (1.72 if not suv else 2.0, .92+h, 1.0+h, .82, .78)], 'glass'); G.box((0, .33, 1.415+h), (.62, .62, .022), body, .96)
-    for y in (-1.38, 1.40): [G.cyl((x*.72, y, .33), (x*.93, y, .33), .33, .33, 'rubber', 10, True) or G.cyl((x*.90, y, .33), (x*.945, y, .33), .20, .20, 'silver', 8, True) for x in (-1, 1)]
+    for y in (-1.38, 1.40): [G.wheel(x*.72, x*.935, y, .33, 'silver') for x in (-1, 1)]
     [G.box((x*.62, -2.17, .62), (.17, .06, .06), 'head') or G.box((x*.66, 2.24, .76), (.16, .05, .06), 'tail') for x in (-1, 1)]; G.box((0, -2.25, .46), (.35, .03, .08), 'black')
     if taxi: G.box((0, .2, 1.52+h), (.28, .12, .09), 'led')
     G.done(name)
@@ -53,65 +56,76 @@ G = Geo(); G.cyl((0, 0, -.3), (0, 0, 6.4), .13, .09, 'grey', 8); G.cyl((0, 0, 6.
 G = Geo(); G.box((0, 0, .24), (1.1, .42, .24), 'grey'); [G.box((x, 0, .62), (.30, .30, .22), 'leaf', .75) for x in (-.7, 0, .7)]; G.done('planter', .6)
 for k in range(2):                                        # groups of people on the pavement
     G = Geo(); q = np.random.default_rng(k+3)
-    for i in range(4):
+    for i in range(3):
         x, y = q.uniform(-1.5, 1.5), q.uniform(-.7, .7); h = q.uniform(.92, 1.05); top = ['navy', 'beige', 'white', 'black', 'red', 'grey'][q.integers(6)]; [G.cyl((x+o*.09, y, 0), (x+o*.08, y, .85*h), .06, .08, ['navy', 'black', 'grey'][q.integers(3)], 4) for o in (-1, 1)]; G.box((x, y, 1.14*h), (.17, .11, .30*h), top, 1.12); G.box((x, y, 1.60*h), (.075, .09, .11), 'skin', .85); G.box((x, y+.015, 1.69*h), (.088, .10, .055), 'black', .8); [G.cyl((x+o*.21, y, 1.38*h), (x+o*.25, y-.08, .85*h), .05, .035, top, 4) for o in (-1, 1)]
     G.done(f'people{k}', .65)
 # ================================================================== placement
 face = lambda f: math.atan2(f[0], -f[1])
-kz = lambda i, l: P[i % N, 2]+bank[i % N]*np.clip(l, -13, 13)          # height of the pavement
+kz = lambda i, l: P[i % N, 2]+bank[i % N]*BC(l)          # height of the pavement
 def put(k, i, sg, lat, z=None, yaw=None, toward='road', ds=0.):
     i = int(i) % N; p = P[i]+LN[i]*sg*lat+T[i]*ds; f = {'road': -LN[i]*sg, 'along': T[i], 'against': -T[i]}[toward]; zz = kz(i, sg*lat)+.07 if z is None else z; J[k].append([round(float(v), 2) for v in (p[0], zz, -p[1])]+[round(float(face(f) if yaw is None else yaw), 3), 1., .8]); used.append((p[0], p[1]))
 used = []
 for i, s in LAMPS:
-    u = URB[s][i]; g = float(surf(np.array([(P[i]+LN[i]*s*14.9)[:2]]))[0]) if not u and not BRI[i] else P[i, 2]+.05
-    if BRI[i]: put('streetlamp', i, s, 13.35, P[i, 2]-.3)
-    else: put('streetlamp', i, s, 14.6, min(g, kz(i, s*13)+.05) if g == g and not u else kz(i, s*13))
-free = lambda i, s, d=5.: tree.query((P[i % N]+LN[i % N]*s*15)[:2])[0] > 14.5 and all(math.dist((P[i % N]+LN[i % N]*s*15.6)[:2], q) > d for q in used)
-GAN = [(2215, N, 1), (2215, N, -1), (0, 536, 1), (0, 536, -1), (646, 690, -1), (896, 1044, 1), (896, 1040, -1), (I_GATE+20, I_GATE+185, 1)]
+    u = URB[s][i]; g = float(surf(np.array([(P[i]+LN[i]*s*(HALF+3.4))[:2]]))[0]) if not u and not BRI[i] else P[i, 2]+.05
+    if BRI[i]: put('streetlamp', i, s, HALF+1.75, kz(i, s*EDGE)-.3)
+    else: put('streetlamp', i, s, EDGE+1., min(g, kz(i, s*EDGE)+.05) if g == g and not u else kz(i, s*EDGE))
+free = lambda i, s, d=5.: tree.query((P[i % N]+LN[i % N]*s*(EDGE+1.4))[:2])[0] > EDGE+.9 and all(math.dist((P[i % N]+LN[i % N]*s*(EDGE+2.))[:2], q) > d for q in used)
+GAN = [(IX['ap2']+4, N, 1), (IX['ap2']+4, N, -1), (0, br[0]-16, 1), (0, br[0]-16, -1), (br[1]+16, IX['gate']+150, 1), (br[1]+16, IX['kwa'], -1), (IX['kwa']+20, IX['gat2']+50, -1)]
 for a, b, s in GAN:                                       # kerbside: parked cars in both directions, bus stops, planters
-    pal_ = a >= I_GATE
+    pal_ = a == IX['kwa']+20
     for i in range(a+10, b-8, 95):
         if pal_ or not free(i, s, 9): continue
-        put('busstop', i, s, 18.3); 
-        if r.random() < .75 and free(i+3, s, 7): put(['bus_blue', 'bus_green'][r.integers(2)], i+2, s, 15.35, toward='along' if s < 0 else 'against')
+        put('busstop', i, s, EDGE+4.7); 
+        if r.random() < .75 and free(i+3, s, 7): put(['bus_blue', 'bus_green'][r.integers(2)], i+2, s, EDGE+1.75, toward='along' if s < 0 else 'against')
     for i in range(a+4, b-3, 4):
-        if free(i, s, 5.4) and r.random() < (.34 if pal_ else .52): put(['taxi', 'sedan', 'sedan2', 'suv'][r.choice(4, p=[.34, .26, .22, .18])], i, s, 15.05, toward='along' if s < 0 else 'against')
+        if free(i, s, 5.4) and r.random() < (.30 if pal_ else .44): put(['taxi', 'sedan', 'sedan2', 'suv'][r.choice(4, p=[.34, .26, .22, .18])], i, s, EDGE+1.45, toward='along' if s < 0 else 'against')
     for i in range(a+2, b-2, 9):
         q = r.random()
-        if q < .42: put(f'people{r.integers(2)}', i, s, 18.6+r.uniform(-.4, .4), yaw=r.uniform(0, 6.3))
-        elif q < .52 and not pal_: put('vending', i, s, 19.9)
-        elif q < .70: put('planter', i, s, 17.9)
-for i, s in ((534, -1), (640, -1), (1042, -1), (2212, -1)): put('signal', i, s, 14.4, toward='road')
+        if q < .42: put(f'people{r.integers(2)}', i, s, EDGE+5.+r.uniform(-.4, .4), yaw=r.uniform(0, 6.3))
+        elif q < .52 and not pal_: put('vending', i, s, EDGE+6.2)
+        elif q < .70: put('planter', i, s, EDGE+4.3)
+for i, s in ((118, -1), (br[1]+14, -1), (IX['kwa']+70, -1)): put('signal', i, s, EDGE+.7, toward='road')
 # ================================================================== plants
 KIND = ['pine', 'ginkgo', 'zelkova', 'bush', 'grass']; SC = []; kot = cKDTree(KO[:, :2]); H, _ = fields(); slope = np.hypot(*np.gradient(H, CELL)); us = cKDTree(np.array(used))
 def plant(k, x, y, z, r1=None): SC.append((KIND.index(k), x, z, -y, r.random() if r1 is None else r1, r.random(), float(sunvis(x, y, z+2)[0])))
-for a, b, s in GAN+[(2050, 2140, 1), (2050, 2140, -1)]:   # street trees: ginkgo avenue every 14 m
+for a, b, s in GAN+[(IX['riv1']-60, br2[0]-16, 1), (IX['riv1']-60, br2[0]-16, -1), (br2[1]+16, IX['ap2'], 1), (br2[1]+16, IX['ap2'], -1)]:   # street trees: ginkgo avenue every 14 m
     for i in range(a+3, b-2, 7):
-        if tree.query((P[i % N]+LN[i % N]*s*17.2)[:2])[0] < 16.8: continue
-        p = P[i % N]+LN[i % N]*s*17.4
-        if us.query(p[:2])[0] > 1.5: plant('ginkgo' if (i//7) % 9 else 'zelkova', p[0], p[1], kz(i, s*17)+.05, r.uniform(.15, .55))
+        if tree.query((P[i % N]+LN[i % N]*s*(EDGE+3.6))[:2])[0] < EDGE+3.2: continue
+        p = P[i % N]+LN[i % N]*s*(EDGE+3.8); e_ = p[:2]-GATE
+        if abs(e_[0]*GDIR[1]-e_[1]*GDIR[0]) < 34 and -90 < e_@GDIR < 0: continue      # keep the view of the palace gate open
+        if us.query(p[:2])[0] > 1.5: plant('ginkgo' if (i//7) % 9 else 'zelkova', p[0], p[1], kz(i, s*EDGE)+.05, r.uniform(.15, .55))
 blocked = lambda x, y, m: np.array([any(math.hypot(x[a]-KO[b, 0], y[a]-KO[b, 1]) < KO[b, 2]+m for b in L_) for a, L_ in enumerate(kot.query_ball_point(np.stack([x, y], 1), 60))])
-cnt = {'pine': 1500, 'ginkgo': 420, 'zelkova': 900, 'bush': 1700, 'grass': 5200}
+cnt = {'pine': 1350, 'ginkgo': 400, 'zelkova': 780, 'bush': 1400, 'grass': 4600}
 for k, n in cnt.items():
-    got = 0; lo, hi = {'grass': (13.9, 30), 'bush': (15.2, 70), 'pine': (19.5, 230), 'ginkgo': (18.5, 110), 'zelkova': (19.5, 260)}[k]
+    got = 0; lo, hi = {'grass': (EDGE+.4, EDGE+18), 'bush': (EDGE+1.8, 74), 'pine': (EDGE+6, 230), 'ginkgo': (EDGE+5, 110), 'zelkova': (EDGE+6, 260)}[k]
     for _ in range(40):
         if got >= n: break
-        m = 5000; i = np.where(r.random(m) < .82, r.integers(I_HILL-110, I_RIV+30, m), r.integers(0, N, m)) % N; la = (lo+(hi-lo)*r.random(m)**1.8)*r.choice([-1, 1], m); x, y = P[i, 0]+LN[i, 0]*la, P[i, 1]+LN[i, 1]*la; d, j = tree.query(np.stack([x, y], 1)); z = surf(np.stack([x, y], 1)); l2 = latof(x, y, j); urb = np.where(l2 > 0, URB[1][j], URB[-1][j]) & (d < 47); rv = river(x, y); hill = (x > -520) & (x < 190) & (y > 95); r_ = r.random(m); dn = fbm(x, y, 1/70, 3, 71)
-        ok = np.isfinite(z) & (d > lo-.1) & ~urb & (rv > 7) & ~(TUN[j] & (d < 26)) & ~(BRI[j] & (d < 22)); ok &= ~blocked(x, y, 1. if k in ('grass', 'bush') else 3.5); sea = (l2 > 0) & (j > tu[1]-4) & (j < br2[0]+10); ok &= {'pine': hill & (dn > -.12), 'ginkgo': (hill & (dn < .0) & (r_ < .8)) | (~hill & (r_ < .15)), 'zelkova': hill & (dn < .25) | (r_ < .35), 'bush': hill | (r_ < .35), 'grass': d < 34}[k]
+        m = 5000; i = np.where(r.random(m) < .82, r.integers(IX['buk1']-20, IX['riv1']+60, m), r.integers(0, N, m)) % N; la = (lo+(hi-lo)*r.random(m)**1.8)*r.choice([-1, 1], m); x, y = P[i, 0]+LN[i, 0]*la, P[i, 1]+LN[i, 1]*la; d, j = tree.query(np.stack([x, y], 1)); z = surf(np.stack([x, y], 1)); l2 = latof(x, y, j); urb = np.where(l2 > 0, URB[1][j], URB[-1][j]) & (d < WALK+.8) | FLAT[j] & (d < 58); rv = river(x, y); hill = (x > -520) & (x < 190) & (y > 95) & ~FLAT[j]; r_ = r.random(m); dn = fbm(x, y, 1/70, 3, 71)
+        ok = np.isfinite(z) & (d > lo-.1) & ~urb & (rv > 7) & ~(TUN[j] & (d < EDGE+13)) & ~(BRI[j] & (d < EDGE+8)); ok &= ~blocked(x, y, 1. if k in ('grass', 'bush') else 3.5); sea = (l2 > 0) & (j > tu[1]-4) & (j < br2[0]+10); ok &= {'pine': hill & (dn > -.12), 'ginkgo': (hill & (dn < .0) & (r_ < .8)) | (~hill & (r_ < .15)), 'zelkova': hill & (dn < .25) | (r_ < .35), 'bush': hill | (r_ < .35), 'grass': d < EDGE+20}[k]
         if k not in ('bush', 'grass'): ok &= ~sea & ((y > 90) | (y < -170))
         w = np.where(ok)[0][:n-got]; [plant(k, x[q], y[q], z[q]) for q in w]; got += len(w)
     print(k, got, flush=True)
-for a, b, sg, n in ((536, 646, 1, 34), (536, 646, -1, 30), (I_GATE-62, I_GATE+30, 1, 44), (1042, I_GATE-20, -1, 26), (I_GATE+30, I_GATE+60, -1, 8), (2112, 2214, 1, 34), (2112, 2214, -1, 30)):      # groves on the corner plazas
+FQ = [np.array(q) for q in LM['foot']]; FC = cKDTree([q.mean(0) for q in FQ]); zf_ = lambda q: float(surf(np.array([q]))[0])-.02
+def bldg(p, m):                                           # inside or within m of a building
+    for i in FC.query_ball_point(p, 75):
+        q = FQ[i]; e = np.roll(q, -1, 0)-q; n = np.c_[e[:, 1], -e[:, 0]]/np.linalg.norm(e, axis=1)[:, None]
+        if ((p-q)*n).sum(1).max() < m: return True
+    return False
+GR = []                                                   # groves wherever the pavement of a city block stays free of buildings
+for a in range(0, N, 24):
+    for sg in (1, -1):
+        if FLAT[a] and FLAT[(a+24) % N]: GR.append((a, a+24, sg, 7))
+for a, b, sg, n in GR:
     got = []
-    for _ in range(900):
+    for _ in range(120):
         if len(got) >= n: break
-        i = int(r.integers(a, b)) % N; q = P[i, :2]+LN[i, :2]*sg*r.uniform(21.5, 45); 
-        if tree.query(q)[0] < 21 or blocked(q[:1], q[1:], 1.)[0] or any(math.dist(q, g) < 5.5 for g in got) or us.query(q)[0] < 3: continue
-        got.append(q); plant(['zelkova', 'ginkgo', 'pine', 'zelkova'][r.integers(4)], q[0], q[1], kz(i, sg*17)+.02)
-        for _k in range(2): w = q+r.uniform(-2.5, 2.5, 2); plant('bush', w[0], w[1], kz(i, sg*17)+.02) if tree.query(w)[0] > 21 else 0
+        i = int(r.integers(a, b)) % N; q = P[i, :2]+LN[i, :2]*sg*r.uniform(WALK+3, 57); 
+        if tree.query(q)[0] < WALK+2 or bldg(q, 3.2) or blocked(q[:1], q[1:], 1.)[0] or any(math.dist(q, g) < 5.5 for g in got) or us.query(q)[0] < 3: continue
+        got.append(q); plant(['zelkova', 'ginkgo', 'pine', 'zelkova'][r.integers(4)], q[0], q[1], zf_(q))
+        for _k in range(2): w = q+r.uniform(-2.5, 2.5, 2); plant('bush', w[0], w[1], zf_(w)) if tree.query(w)[0] > WALK+1.5 and not bldg(w, 1.4) else 0
 for a in np.arange(-700, 640, 26):                        # riverside park on the south bank
     y = -168+r.uniform(-6, 6); z = float(natural(np.array([a]), np.array([y]))[0])
-    if tree.query((a, y))[0] > 22: plant(['zelkova', 'ginkgo', 'pine'][r.integers(3)], a+r.uniform(-8, 8), y, z)
+    if tree.query((a, y))[0] > EDGE+8: plant(['zelkova', 'ginkgo', 'pine'][r.integers(3)], a+r.uniform(-8, 8), y, z)
 np.array(SC, np.float32).tofile(os.path.join(OUT, 'scatter.bin'))
 for o in PROTO.values(): o.data.validate()
 ROOTS = []                                                 # the prototype's name goes on an unscaled parent: the loader cancels the named node's own transform, which holds the packer's quantization scale
