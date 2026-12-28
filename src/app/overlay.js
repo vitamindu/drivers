@@ -1,5 +1,5 @@
 // In-page dialogs and toasts (the hosting frame refuses alert/confirm/prompt).
-import { h, btn } from './dom.js'
+import { h, btn, icon } from './dom.js'
 
 /** Resolves the chosen action's value; null when dismissed. */
 export function dialog({ title, body, actions, dismiss = true }) {
@@ -44,10 +44,11 @@ export function toast(text) {
 
 const root = document.documentElement
 export const fsAvailable = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled)
-/** Must run directly in a click handler. */
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
+/** Must run directly in a click or key handler. */
 export async function toggleFullscreen() {
   try {
-    if (document.fullscreenElement || document.webkitFullscreenElement) await (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+    if (isFull()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document)
     else {
       const ask = root.requestFullscreen || root.webkitRequestFullscreen
       if (!ask) throw 0
@@ -56,3 +57,24 @@ export async function toggleFullscreen() {
     }
   } catch { toast('이 화면에서는 전체 화면을 쓸 수 없습니다') }
 }
+
+/** A button that switches full screen and always shows the current state; nothing where the browser has none (iPhone). */
+export function fsButton(cls, { text } = {}) {
+  if (!fsAvailable()) return null
+  const el = h('button.fs', { class: cls, onclick: toggleFullscreen }, icon('full', text ? 20 : 22), icon('unfull', text ? 20 : 22), text && h('span'))
+  paint(el)
+  return el
+}
+function paint(el) {
+  const on = isFull(), name = on ? '전체 화면 끄기' : '전체 화면', text = el.querySelector('span')
+  el.classList.toggle('on', on)
+  if (text) text.textContent = on ? name : name + ' 켜기'
+  else el.setAttribute('aria-label', name)
+}
+// Also left with Esc, a swipe or the back button, so the state comes from the browser and not from our clicks.
+for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => document.querySelectorAll('.fs').forEach(paint))
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !fsAvailable() || dialogOpen() || e.target.closest?.('input:not([type=range])')) return
+  e.preventDefault()
+  toggleFullscreen()
+})

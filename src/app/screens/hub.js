@@ -1,7 +1,7 @@
 import { h, icon, btn, num } from '../dom.js'
 import { credits } from '../profile.js'
 import { mapOf } from '../maps.js'
-import { dialog, toast, toggleFullscreen, fsAvailable } from '../overlay.js'
+import { dialog, toast, fsButton } from '../overlay.js'
 
 export const SYNC = {
   saving: '저장하는 중', saved: '계정에 저장됨', expired: '다시 로그인해 주세요', offline: '연결되면 저장합니다',
@@ -31,7 +31,7 @@ export function hub(app) {
           h('div.credits', null, cr, h('span', null, '크레딧')),
           h('button.chip', { onclick: () => app.show('friends') }, icon('friends', 24), h('span', null, h('b', null, '친구', asks), pals)),
           h('button.chip', { onclick: () => profileMenu(app) }, icon('user', 22), h('span', null, nick, sync)),
-          fsAvailable() && h('button.ibtn', { 'aria-label': '전체 화면', onclick: toggleFullscreen }, icon('full')))),
+          fsButton('ibtn'))),
       h('footer.dock', null,
         h('div.car', null, h('h1', null, 'VANTIR R1'), h('p', null, `${map.name} 서킷${t?.lengthKm ? ` ${t.lengthKm.toFixed(1)} km` : ''}`)),
         h('nav', null,

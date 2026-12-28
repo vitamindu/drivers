@@ -1,5 +1,5 @@
 import { h, btn, num, fmtTime, unit } from '../dom.js'
-import { dialog } from '../overlay.js'
+import { dialog, fsButton } from '../overlay.js'
 import { mapOf } from '../maps.js'
 
 const gap = x => (x.timeMs == null ? '완주 전' : fmtTime(x.timeMs))
@@ -12,6 +12,7 @@ export function pause(app) {
       btn('계속하기', () => app.resume(), { cls: 'primary big', ic: 'play' }),
       !app.cfg.net && btn('처음부터 다시', async () => { if (await sure('처음부터 다시 달릴까요?', '다시 시작')) app.restart() }, { ic: 'reset' }),
       btn('설정', () => app.show('settings', { from: 'pause' }), { ic: 'gear' }),
+      fsButton('btn', { text: true }),
       btn('레이스 나가기', async () => { if (await sure('레이스를 끝낼까요?', '나가기')) app.quitRace() }, { ic: 'garage' }))),
     back: () => app.resume(),
   }

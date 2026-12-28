@@ -225,3 +225,7 @@ b > .u { font: 600 15px/1 var(--sans); margin-left: 3px }
 .people:empty { display: none } .people + .hint { margin-top: 8px } .btns + .stack { margin-top: 14px }
 /* notices keep clear of the side panel */
 @media (min-width: 941px), (max-height: 640px) { [data-screen=friends] :is(.cards, .toasts), [data-screen=party] :is(.cards, .toasts), [data-screen=setup] :is(.cards, .toasts), [data-screen=versus] :is(.cards, .toasts), [data-screen=garage] :is(.cards, .toasts) { right: var(--pw) } }
+
+/* full screen */
+.fs svg:nth-of-type(2), .fs.on svg:first-of-type { display: none } .fs.on svg:nth-of-type(2) { display: block }
+.title .corner { position: absolute; z-index: 2; right: max(24px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)) }

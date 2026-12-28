@@ -1,5 +1,6 @@
 import { h, icon, btn } from '../dom.js'
 import { checkNickname } from '../profile.js'
+import { fsButton } from '../overlay.js'
 import * as store from '../store.js'
 import { mapOf } from '../maps.js'
 
@@ -30,6 +31,7 @@ export function title(app) {
   update()
   return {
     el: h('section.screen.title', null,
+      fsButton('ibtn corner'),
       h('h1.mark', null, 'DRIVERS'),
       h('div.login', null, h('p.lead', null, `${mapOf(app.engine.map).name}에서 가장 빠른 드라이버가 되어 보세요`), login.el, signup.el, guestBtn.el, note)),
     update,

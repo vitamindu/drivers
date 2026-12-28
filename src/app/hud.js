@@ -1,5 +1,6 @@
 // In-race HUD. One rAF reads engine.hud; the DOM is written only when a shown value changes.
 import { h, icon, num } from './dom.js'
+import { fsButton } from './overlay.js'
 
 const clock = ms => {
   const c = Math.max(0, Math.floor(ms / 10)), m = Math.floor(c / 6000)
@@ -26,6 +27,7 @@ export class Hud {
         h('div.hud-btns', null,
           h('button.hbtn', { 'aria-label': '코스 복귀', onclick: onreset }, icon('reset')),
           h('button.hbtn', { 'aria-label': '시점 변경', onclick: oncamera }, icon('camera')),
+          fsButton('hbtn'),
           h('button.hbtn', { 'aria-label': '일시정지', onclick: onpause }, icon('pause'))),
         h('div.gauge', null,
           h('div.arc.base'), h('div.arcs', null, slot('arc', 'div.arc.live'), slot('red', 'div.arc.red')),

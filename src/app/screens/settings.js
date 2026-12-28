@@ -1,4 +1,5 @@
 import { h, icon, btn, row, segment, slider, toggle } from '../dom.js'
+import { fsButton, fsAvailable } from '../overlay.js'
 import { settings as s, saveSettings, resetSettings, audioLevels } from '../settings.js'
 
 export function settings(app, { from = 'hub' } = {}) {
@@ -7,7 +8,7 @@ export function settings(app, { from = 'hub' } = {}) {
   const set = (k, v) => { s[k] = v; saveSettings() }
   const sound = (k, label) => row(label, slider('vol-' + k, s[k], v => { set(k, v); app.engine.setAudio(audioLevels()) }, { ...pct, label }))
   const touch = h('div.group'), keys = h('dl.keys', null,
-    [['방향키, W A S D', '조향과 가속, 브레이크'], ['Space', '부스터'], ['Shift', '드리프트'], ['C', '시점 변경'], ['R', '코스 복귀'], ['Esc', '일시정지']].map(([k, v]) => [h('dt', null, k), h('dd', null, v)]))
+    [['방향키, W A S D', '조향과 가속, 브레이크'], ['Space', '부스터'], ['Shift', '드리프트'], ['C', '시점 변경'], ['R', '코스 복귀'], ['F', '전체 화면'], ['Esc', '일시정지']].map(([k, v]) => [h('dt', null, k), h('dd', null, v)]))
   const hint = h('p.hint')
   const scheme = () => {
     touch.classList.toggle('off', s.scheme === 'keys'); touch.inert = s.scheme === 'keys'
@@ -24,6 +25,7 @@ export function settings(app, { from = 'hub' } = {}) {
       h('div.cols', null,
         h('div.col', null,
           h('h3', null, '화면'),
+          fsAvailable() && row('전체 화면', fsButton('btn', { text: true })),
           row('그래픽 품질', segment('그래픽 품질', [['auto', '자동'], ['low', '낮음'], ['medium', '중간'], ['high', '높음'], ['ultra', '최고']], s.quality, v => { set('quality', v); app.engine.setQuality(v) }), '자동은 기기 성능에 맞춰 조절합니다'),
           h('h3', null, '소리'),
           sound('master', '전체'), sound('engine', '엔진음'), sound('sfx', '효과음'),
