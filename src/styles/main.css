@@ -1,8 +1,10 @@
+@import './fonts.css';
 :root {
   color-scheme: dark;
   --ink: #f4efe8; --dim: #b9b3ab; --bg: #0b0e10; --panel: #101417; --line: #ffffff1f; --fill: #ffffff14;
   --hot: #ff4f1f; --on-hot: #160803;
-  --num: "Sofia Sans Extra Condensed", "Arial Narrow", "Roboto Condensed", "Pretendard Variable", sans-serif;
+  --num: "Sofia Sans Extra Condensed", "Arial Narrow", "Roboto Condensed", "Drivers Display", sans-serif;
+  --sans: "Drivers Text", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; --display: "Drivers Display", var(--sans);
   --l: max(40px, env(safe-area-inset-left)); --r: max(40px, env(safe-area-inset-right));
   --t: max(28px, env(safe-area-inset-top)); --b: max(32px, env(safe-area-inset-bottom));
   --pw: 460px;
@@ -33,7 +35,7 @@ small { font-size: 14px }
 .mark.sm { font-size: 44px; line-height: 44px }
 .car h1 { font: italic 900 clamp(64px, 13vh, 118px)/.82 var(--num); letter-spacing: -.01em }
 .car p { font-size: 17px; margin-top: 12px }
-h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em }
+h2 { font: 900 27px/1.2 var(--display); letter-spacing: -.01em }
 h3 { font-size: 15px; font-weight: 600; color: var(--dim) }
 .btn { min-height: 52px; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #1c2226; font-weight: 650; border-radius: 2px; white-space: nowrap; transition: background .15s, transform .1s }
 .btn:hover { background: #2a3237 } .btn:active { transform: scale(.97) }
@@ -143,7 +145,7 @@ h3 { font-size: 15px; font-weight: 600; color: var(--dim) }
 .res-r { display: grid; gap: 22px } .standing li { min-height: 46px }
 .sum { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid #ffffff40; padding-top: 10px; margin-top: 6px; font-weight: 700 } .sum b { font: italic 900 52px/1 var(--num) }
 
-b > .u { font: 600 15px/1 'Pretendard Variable', Pretendard, sans-serif; margin-left: 3px }
+b > .u { font: 600 15px/1 var(--sans); margin-left: 3px }
 
 /* ---- overlays */
 .dlg { border: 0; padding: 30px; width: min(460px, calc(100vw - 32px)); background: #171c20; color: var(--ink); border-radius: 3px; animation: in .18s } .dlg::backdrop { background: #050708b3 }
@@ -189,7 +191,7 @@ b > .u { font: 600 15px/1 'Pretendard Variable', Pretendard, sans-serif; margin-
 .stage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0b0e10d9, #0b0e10a6 20%, #0b0e1000 42%, #0b0e1000 70%, #0b0e10cc) }
 .stage p, .stage .map-more { text-shadow: 0 1px 5px #000c }
 .stage-b { position: absolute; z-index: 1; inset: calc(var(--t) + 6px) 28px var(--b) var(--l); display: flex; flex-direction: column; justify-content: space-between; gap: 12px }
-.map-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px } .stage h1 { font: 850 clamp(40px, 5.2vw, 68px)/1.05 "Pretendard Variable", Pretendard, sans-serif; letter-spacing: -.03em; margin: 4px 0 8px; white-space: nowrap; text-shadow: 0 2px 14px #0007 }
+.map-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px } .stage h1 { font: 900 clamp(44px, 5.8vw, 76px)/1.05 var(--display); letter-spacing: -.02em; margin: 4px 0 8px; white-space: nowrap; text-shadow: 0 2px 14px #0007 }
 .map-more { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; font-weight: 650; min-height: 24px }
 .map-load { width: 170px; flex: none; font-size: 15px; font-weight: 650 } .map-load i, .load-bar { display: block; height: 4px; margin-top: 8px; background: #ffffff33; overflow: hidden } .map-load i::after, .load-bar::after { content: ""; display: block; height: 100%; background: var(--hot); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; transition: transform .2s }
 .maps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
@@ -197,7 +199,7 @@ b > .u { font: 600 15px/1 'Pretendard Variable', Pretendard, sans-serif; margin-
 .mapcard span { position: absolute; z-index: 1; left: 11px; right: 8px; bottom: 8px; font-size: 16px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .mapcard > svg { position: absolute; z-index: 1; right: 8px; top: 8px; padding: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #101417; opacity: 0; stroke-width: 3 }
 .mapcard .art { opacity: .72; transition: opacity .15s } .mapcard:hover .art, .mapcard[aria-checked=true] .art { opacity: 1 } .mapcard[aria-checked=true]::after { box-shadow: inset 0 0 0 3px var(--ink) } .mapcard[aria-checked=true] > svg { opacity: 1 }
 .loading { background: var(--bg) } .loading::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0b0e1033 30%, #0b0e10e6 82%) }
-.load-b { position: absolute; z-index: 1; inset: auto var(--r) var(--b) var(--l); text-shadow: 0 1px 6px #0008 } .load-b h1 { font: 850 clamp(52px, 13vh, 104px)/1.05 "Pretendard Variable", Pretendard, sans-serif; letter-spacing: -.03em; margin: 6px 0 14px }
+.load-b { position: absolute; z-index: 1; inset: auto var(--r) var(--b) var(--l); text-shadow: 0 1px 6px #0008 } .load-b h1 { font: 900 clamp(56px, 14vh, 116px)/1.05 var(--display); letter-spacing: -.02em; margin: 6px 0 14px }
 .load-b .map-sub { font-size: 40px } .tip { font-size: 17px; color: #e6dfd6 } .load-l { display: flex; justify-content: space-between; margin-top: 26px; font-weight: 650 } .load-bar { height: 6px } .load-b .btns { margin-top: 20px } .load-b .btns .btn { flex: 0 0 auto; min-width: 150px; text-shadow: none }
 .mapseg .seg button { padding: 0 16px } .where { font-weight: 650; color: #e6dfd6 }
 .room b small { display: block; font-weight: 500; color: var(--dim); line-height: 1.3 }

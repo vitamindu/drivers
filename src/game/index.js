@@ -19,7 +19,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + 
 /** Floating name above another player's car. The text is only ever drawn to a canvas. */
 function nameTag(c, name) {
   const v = c.vis; if (!v.tag) { const cv = document.createElement('canvas'); cv.width = 384; cv.height = 64; const t = new THREE.CanvasTexture(cv); v.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); v.tag.scale.set(3, .5, 1); v.tag.position.y = 1.95; v.tag.renderOrder = 12; v.group.add(v.tag) }
-  const cv = v.tag.material.map.image, g = cv.getContext('2d'); g.clearRect(0, 0, 384, 64); g.font = '700 38px "Pretendard Variable", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = 'rgba(8,10,12,.75)'; g.strokeText(name, 192, 33, 370); g.fillStyle = '#fff'; g.fillText(name, 192, 33, 370); v.tag.material.map.needsUpdate = true; v.tag.visible = true
+  const cv = v.tag.material.map.image, g = cv.getContext('2d'); g.clearRect(0, 0, 384, 64); g.font = '700 38px "Drivers Text", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = 'rgba(8,10,12,.75)'; g.strokeText(name, 192, 33, 370); g.fillStyle = '#fff'; g.fillText(name, 192, 33, 370); v.tag.material.map.needsUpdate = true; v.tag.visible = true
 }
 export async function createEngine(canvas) {
   let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }) } catch { throw new Error('webgl') }
