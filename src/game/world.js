@@ -45,6 +45,7 @@ export function buildWorld(T, renderer) {
     root.matrixAutoUpdate = false; own = Object.values(A.tex); sky = skyTex(A.tex.sky)
     W.sunDir.set(...track.sunDir).normalize(); U.uSunDir.value.copy(W.sunDir); U.uTunU.value = track.tunnelU || 24; U.uGround.value.set(...(env.ground || [1, 1, 1]))
     if (track.tunnel) U.uTunS.value.set(track.tunnel[0] * track.ds, track.tunnel[1] * track.ds); else U.uTunS.value.set(-99, -99)
+    U.uNeon.value.set(-99, -99, -99, -99); (env.neon || []).forEach((v, i) => U.uNeon.value.setComponent(i, v * track.ds))
     const setup = o => { const n = o.material.name, hasC = !!o.geometry.attributes.color; if (M[n]) { o.material = M[n]; return } const key = o.material.uuid + hasC; let m = adopted.get(key); if (!m) { m = o.material.clone(); if (/^(window|neon)/i.test(n)) m.emissiveIntensity = Math.max(2.2, m.emissiveIntensity); adopt(m, hasC); adopted.set(key, m) } o.material = m }
     const colorFix = o => { const a = o.geometry.attributes.color; if (a && a.itemSize === 3) { const b = new Float32Array(a.count * 4); for (let i = 0; i < a.count; i++) { b[i * 4] = a.getX(i); b[i * 4 + 1] = a.getY(i); b[i * 4 + 2] = a.getZ(i); b[i * 4 + 3] = 1 } o.geometry.setAttribute('color', new THREE.BufferAttribute(b, 4)) } }
     const flat = new Set([M.Road, M.Curb, M.Lamp, M.TunnelWall, M.Terrain]) // these cast nothing worth drawing: their sun visibility is baked
@@ -119,7 +120,7 @@ export function buildWorld(T, renderer) {
     skyU.value = p.storm && T.sky_storm ? T.sky_storm : sky; uHor.value.set(...p.hor); U.uSunK.value = p.k; U.uSkyK.value = p.skyK; U.uSkyR.value = skyU.value === T.sky_storm ? 4 : 16
     if (!envs[w]) envs[w] = pm.fromScene(es, 0, .1, 10)
     scene.environment = envs[w].texture; scene.environmentIntensity = p.env; dl.color.setRGB(...p.sun); dl.intensity = p.i; dl.shadow.intensity = p.sh; scene.fog.color.setRGB(...p.fog); scene.fog.density = p.fd; U.uHaze.value.set(...p.haze); U.uWet.value = p.wet; U.uRain.value = p.rain; W.head = p.head; W.ex = p.ex
-    const l = env.lamp || [0, 0, 0], li = env.lampI ?? 1; U.uLamp.value.set(...l).multiplyScalar(li * 1.6); W.lamp = env.lamp ? li : 0
+    const l = env.lamp || [0, 0, 0], li = env.lampI ?? 1; U.uLamp.value.set(...l).multiplyScalar(li * 1.6); W.lamp = env.lamp ? li : 0; U.uNeonK.value = env.neon ? (w === 'rain' ? 1.5 : 1) * (env.neonI ?? 1) : 0
   }
   const tmp = new THREE.Vector3(), rr = new THREE.Vector3(), uu = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), sun = W.sunDir
   W.follow = (x, y, z, fx, fz) => {                           // texel-snapped shadow window ahead of the car

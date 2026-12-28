@@ -9,6 +9,7 @@ export const U = {                       // uniforms shared by every material
   uTunDir: { value: new THREE.Vector2(1, 0) }, uTunC: { value: new THREE.Vector4(0, 0, 0, 0) },   // tunnel centre x,z at the car, road y, amount 0..1
   uTunU: { value: 24 }, uTunS: { value: new THREE.Vector2(-9, -9) },    // where the tunnel is, metres along the track
  //                 // tunnel arch perimeter
+  uNeon: { value: new THREE.Vector4(-9, -9, -9, -9) }, uNeonK: { value: 0 },   // streets lined with signs (metres along the track) and how strongly wet asphalt mirrors them
   uSkyR: { value: 16 }, uSkyK: { value: 1 }, uLamp: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3(1, 1, 1) },   // brightness of white in the sky picture, sky brightness, baked artificial light colour, ground tint
   uWet: { value: 0.55 }, uRain: { value: 0 }, uSunK: { value: 1 }, uHaze: { value: new THREE.Vector3(2.1, 1.25, .62) }, uHead: { value: new THREE.Vector3(1, 0, 0) },   // rain amount, sun strength, haze glow, headlight dir + strength
 }
@@ -111,7 +112,16 @@ gWN = normalize( N0 + dn * nk );`,
   M.Road = patch(std({ roughness: .8 }), {
     key: 'road', uniforms: { tA: { value: T.asphalt_c }, tAn: { value: T.asphalt_n }, tV: { value: T.gravel_c } },
     vpars: 'varying vec2 vR; varying vec3 vT;', vert: 'vR = uv;', vpos: 'vT = normalize( mat3( modelMatrix ) * objectNormal );',
-    pars: tri + `uniform sampler2D tA, tAn, tV; varying vec2 vR; varying vec3 vT; float gRg; vec3 gNN; float gPud;
+    pars: tri + `uniform vec4 uNeon; uniform float uNeonK;
+// Mirror ray against the shop fronts 21 m either side: a lit ground floor with coloured signs above, one bay every 7 m. Soft, because asphalt is rough.
+vec3 neon( vec3 r, float x, float s, float rough ) {
+  vec2 e = vec2( - uTunDir.y, uTunDir.x ); float l = dot( r.xz, e ), t = ( 21. - sign( l ) * x ) / max( abs( l ), .02 ), y = r.y * t, b = ( s + dot( r.xz, uTunDir ) * t ) / 7. + 40. * step( 0., l ), i = floor( b ), f = fract( b ) - .5;
+  float q = h21( vec2( i, 3.1 ) ), h = h21( vec2( i, 7.7 ) ), w = .16 + rough * .45 + t * .002, top = 7. + q * 15.;
+  vec3 c = h < .22 ? vec3( 1., .08, .10 ) : h < .42 ? vec3( .10, .55, 1. ) : h < .58 ? vec3( 1., .16, .75 ) : h < .72 ? vec3( .08, 1., .62 ) : h < .86 ? vec3( 1., .62, .12 ) : vec3( .75, .80, 1. );
+  float sg = smoothstep( .12 + w, .12 - w, abs( f ) ) * smoothstep( top + 5., top - 2., y ) * smoothstep( 2.5, 5., y ) * step( .3, q ), sh = smoothstep( 6., 2.5, y );
+  return ( c * sg * 2.2 + mix( vec3( 1., .86, .68 ), c, .35 ) * sh * .9 ) * smoothstep( 260., 90., t );
+}
+uniform sampler2D tA, tAn, tV; varying vec2 vR; varying vec3 vT; float gRg; vec3 gNN; float gPud;
 vec2 ripple( vec2 p, float o ) { vec2 g = floor( p ), f = fract( p ) - .5; float r = h21( g + o ), t = fract( uTime * 1.6 + r * 7. ); vec2 c = f - ( vec2( r, h21( g + 3.7 + o ) ) - .5 ) * .45; float d = length( c ) + 1e-3; return c / d * sin( ( d - t * .32 ) * 55. ) * smoothstep( .07, .0, abs( d - t * .32 ) ) * ( 1. - t ); }
 float line( float x, float c, float w ) { float a = fwidth( x ) * .7; return smoothstep( w + a, w - a, abs( x - c ) ); }`,
     color: `
@@ -132,7 +142,9 @@ vec3 n = unpackN( nt ); vec3 N0 = normalize( vT ); vec3 B = normalize( cross( N0
 if ( uRain > .01 && dist < 34. ) { vec2 q = ripple( vW.xz * 3.1, 0. ) + ripple( vW.xz * 4.3 + 7., 5. ); gNN = normalize( gNN + vec3( q.x, 0., q.y ) * .30 * uRain * open * ( .35 + .65 * gPud ) * smoothstep( 34., 6., dist ) ); }`,
     rough: 'roughnessFactor = gRg;', normal: 'normal = normalize( ( viewMatrix * vec4( gNN, 0. ) ).xyz );',
     light: TUNNEL_LIGHT('vR.y') + `{ vec3 sN = normalize( mix( normalize( vT ), gNN, .22 ) ); vec3 r = reflect( normalize( vW - cameraPosition ), sN ); float fr = .04 + .96 * pow( 1. - max( dot( normalize( cameraPosition - vW ), gNN ), 0. ), 5. ); float inT = ( 1. - smoothstep( .1, .8, gSky ) ) * ${IN_TUNNEL('vR.y')};
-reflectedLight.indirectSpecular += inT * fr * vec3( 1., .8, .55 ) * lampReflect( vW, r, .28 ) * 5.; }
+reflectedLight.indirectSpecular += inT * fr * vec3( 1., .8, .55 ) * lampReflect( vW, r, .28 ) * 5.;
+ float ns = 1. - vR.y; if ( uNeonK > 0. ) { float on = max( smoothstep( uNeon.x - 8., uNeon.x + 8., ns ) * smoothstep( uNeon.y + 8., uNeon.y - 8., ns ), smoothstep( uNeon.z - 8., uNeon.z + 8., ns ) * smoothstep( uNeon.w + 8., uNeon.w - 8., ns ) );
+  if ( on > .01 ) reflectedLight.indirectSpecular += on * uNeonK * ( fr * .8 + .02 ) * mix( .07, .85, max( gPud, damp * .55 ) ) * ( .45 + .75 * mac ) * neon( r, - vR.x, ns, gRg ); } }
 if ( uHead.z > .01 ) { vec2 q = vW.xz - uCarPos.xz; float f = dot( q, uHead.xy ), s = abs( dot( q, vec2( - uHead.y, uHead.x ) ) ), w = 1.1 + f * .20; reflectedLight.directDiffuse += material.diffuseColor * vec3( .95, 1., 1.1 ) * uHead.z * 1.5 * smoothstep( 2.6, 9., f ) * smoothstep( 60., 10., f ) * exp( - s * s / ( w * w ) ); }`,
   })
 

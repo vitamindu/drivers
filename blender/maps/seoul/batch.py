@@ -2,7 +2,7 @@
 from layout import *
 from amap import *
 from collections import defaultdict
-GARAGE = 1590.; ENV = {'time': 'dusk', 'lamp': [1., .70, .42], 'lampI': 1.6, 'sun': [1., .62, .55], 'sunI': .4}
+GARAGE = 1590.; ENV = {'time': 'dusk', 'lamp': [1., .70, .42], 'lampI': 1.6, 'sun': [1., .62, .55], 'sunI': .4, 'neon': [-20, 535, 2210, 2310]}
 reset(); BLK = 220; DRY = os.environ.get('DRY') == '1'          # DRY=1: geometry only, no light bake, textures or export
 if DRY: bake = lambda V, Nn=None: np.zeros(len(V)); sunvis = lambda x, y, z: np.ones_like(np.atleast_1d(np.asarray(x, float)))
 _PL = dict(Terrain=(.2,.17,.11), Road=(.05,.05,.05), Concrete=(.4,.38,.34), Steel=(.5,.5,.5), Curb=(.7,.7,.7), TunnelWall=(.4,.38,.34), Lamp=(1,.8,.5), White=(.78,.77,.74), Red=(.52,.03,.022), Dark=(.02,.02,.022))
