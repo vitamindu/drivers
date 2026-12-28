@@ -9,14 +9,17 @@ One folder per map, nothing shared between maps except `blender/common.py`, `sky
 | file | content |
 |---|---|
 | `out/<id>/world.glb` | static world merged into spatial chunks (material x ~220 samples of track). three.js Y-up. Mesh name prefix `T_` near terrain, `F_` far things (no shadows), rest anything |
-| `track.json` | centre line samples every `ds` ~2 m: x,y,z (three.js axes), k curvature, bank (clamped +-13 m), sun 0..1, sky 0..1, `half` 11.5, `wall` 12.25, `tunnel` [a,b] or null, `tunnelU`, `bridge` [a,b] or null, `sunDir` (three.js, unit), `kinds`, `name`, `garage` (metres along the track where the menu shows the car, with the best backdrop), `env` (below) |
+| `track.json` | centre line samples every `ds` ~2 m: x,y,z (three.js axes), k curvature, bank (applied up to +-19 m), sun 0..1, sky 0..1, `half` 17, `wall` 17.75, `tunnel` [a,b] or null, `tunnelU`, `bridge` [a,b] or null, `sunDir` (three.js, unit), `kinds`, `name`, `garage` (metres along the track where the menu shows the car, with the best backdrop), `env` (below) |
 | `scatter.bin` | float32 x 7 per plant: kind index, x, y, z, rand, rand2, sun |
 | `foliage_c.webp`, `foliage_n.webp`, `foliage.json` | impostor atlas `{cell:[w,h] uv size, kinds:{name:{row, views, w, h}}}`; c = sRGB albedo x AO + alpha (colour dilated), n = view-space normal + alpha as translucency. The 4 views are different individuals |
 | `out/<id>/props.glb` + `props.json` | instanced prototypes (origin at ground, metres, face +Z) and `{kind:[[x,y,z,yaw,scale,sun],...]}`, yaw = `rotation.y` |
 | `out/<id>/sky.npy` | linear HDR upper hemisphere panorama; `skyp <id>` turns it into `sky.webp` |
 
 ## Road (fixed, the game's physics and road shader rely on it)
-`half` 11.5, `wall` 12.25, surface to +-13.6 m, curbs 10.75..11.75, barriers with their face at 12.45..12.55, tunnel arch radius 12.95 with lamp strips at +-6.4 m, 7.0 m up. Nothing within |lateral| < 12.8 below 5 m height. No self-crossing at the same level; parallel sections at least 45 m apart (or 8 m of height). Radius >= 55 m, grade <= 7 %. Start on a straight of at least 350 m, with at least 80 m of straight before the line. Laps of 3.5 to 5 km with 2-3 heavy braking corners, a few fast sweepers and at least one long flat-out section.
+`half` 17, `wall` 17.75: a 34 m road. Surface to +-19.1 m, curbs 16.25..17.25, barriers with their face at 17.95..18.05, tunnel arch radius 18.45 with its crown about 10.5 m up and lamp strips at +-9.0 m, 8.7 m up (write `tunLamp: [9.0, 8.7]` into track.json; these are the real positions of your strips). Nothing within |lateral| < 18.3 below 5.5 m height. Derive every lateral number from `HALF`, never type them in.
+
+## The lap (`blender/lapcheck.py <id>` must say ALL PASS)
+Drivers complained that laps were simple and mostly straight. Every lap now has 15 or more real corners, at most 40 % straight road, one start straight of up to 430 m and nothing else over 270 m. It mixes hairpins (at least two), a chain of esses (at least four alternating corners), a long sweeper that can be drifted from end to end (120 to 220 degrees at R 90..150), tightening and opening radii, and climbs, crests and dips. Two corners in a row never feel the same. Radius 42 m or more, grade 8.5 % or less. Sections side by side are at least 56 m apart, or 9 m higher: a flyover over your own road is allowed. The bank follows the curvature, up to 6 %.
 
 ## Materials (the engine swaps these for its own shaders)
 `Terrain` (COLOR_0 = sunVis, skyAO, gravelVerge), `Road` (uv = lateral m, distance m; COLOR_0 = sunVis, skyVis, curvature), `Concrete`, `Steel`, `Curb` (COLOR_0.g 0/1 = white/red), `TunnelWall` (uv metres), `Lamp` (emissive), `White`, `Red`, `Dark`.

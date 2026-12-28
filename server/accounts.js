@@ -23,7 +23,9 @@ export class Accounts extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, created INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0, save TEXT);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, uid TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS boards (map TEXT NOT NULL, uid TEXT NOT NULL, nickname TEXT NOT NULL, lap INTEGER, r1 INTEGER, r2 INTEGER, r3 INTEGER, r4 INTEGER, r5 INTEGER, PRIMARY KEY (map, uid)) WITHOUT ROWID;`)
+CREATE TABLE IF NOT EXISTS boards (map TEXT NOT NULL, uid TEXT NOT NULL, nickname TEXT NOT NULL, lap INTEGER, r1 INTEGER, r2 INTEGER, r3 INTEGER, r4 INTEGER, r5 INTEGER, PRIMARY KEY (map, uid)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS boards2 (map TEXT NOT NULL, uid TEXT NOT NULL, nickname TEXT NOT NULL, lap INTEGER, r1 INTEGER, r2 INTEGER, r3 INTEGER, r4 INTEGER, r5 INTEGER, PRIMARY KEY (map, uid)) WITHOUT ROWID;`)
+    // `boards` keeps the times set on the first circuits; the redrawn ones (saves from v4 on) have `boards2`.
     // `board` held the only map there was at first.
     if (this.#one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'board'")) ctx.storage.transactionSync(() => {
       this.sql.exec('INSERT OR IGNORE INTO boards SELECT ?, uid, nickname, lap, r1, r2, r3, r4, r5 FROM board', FIRST_MAP)
@@ -82,7 +84,7 @@ CREATE TABLE IF NOT EXISTS boards (map TEXT NOT NULL, uid TEXT NOT NULL, nicknam
     if (route === 'GET board') {
       const f = url.searchParams.get('f'), map = url.searchParams.get('m') ?? FIRST_MAP
       if (!FIELDS.includes(f) || !MAP_IDS.includes(map)) return json({ error: 'bad_request' }, 400)
-      return json(this.sql.exec(`SELECT uid, nickname, ${f} AS ms FROM boards WHERE map = ? AND ${f} IS NOT NULL ORDER BY ${f} LIMIT 100`, map).toArray().map(r => ({ me: r.uid === uid, nickname: r.nickname, ms: r.ms })))
+      return json(this.sql.exec(`SELECT uid, nickname, ${f} AS ms FROM boards2 WHERE map = ? AND ${f} IS NOT NULL ORDER BY ${f} LIMIT 100`, map).toArray().map(r => ({ me: r.uid === uid, nickname: r.nickname, ms: r.ms })))
     }
     if (route === 'GET live') return this.social.open(uid, hashed, s?.expires)
     if (route === 'POST logout') { if (uid) this.social.signOut(uid, hashed); if (hashed) this.sql.exec('DELETE FROM sessions WHERE token = ?', hashed); return json({}, 200, cookie('', 0)) }
@@ -104,7 +106,7 @@ CREATE TABLE IF NOT EXISTS boards (map TEXT NOT NULL, uid TEXT NOT NULL, nicknam
       const u = this.#one('SELECT name, salt, hash FROM users WHERE id = ?', uid), key = 'del:' + uid
       if (this.#blocked(key, 10)) return json({ error: 'slow_down' }, 429)
       if (typeof body.password !== 'string' || !equal(await derive(body.password.slice(0, 100), u.salt), u.hash)) { this.#count(key); return json({ error: 'wrong' }, 403) }
-      for (const q of ['DELETE FROM users WHERE id = ?', 'DELETE FROM sessions WHERE uid = ?', 'DELETE FROM boards WHERE uid = ?']) this.sql.exec(q, uid)
+      for (const q of ['DELETE FROM users WHERE id = ?', 'DELETE FROM sessions WHERE uid = ?', 'DELETE FROM boards WHERE uid = ?', 'DELETE FROM boards2 WHERE uid = ?']) this.sql.exec(q, uid)
       this.social.forget(uid)
       return json({}, 200, cookie('', 0))
     }
@@ -115,11 +117,11 @@ CREATE TABLE IF NOT EXISTS boards (map TEXT NOT NULL, uid TEXT NOT NULL, nicknam
   #board(uid, save) {
     const nick = cleanNick(save.nickname), open = save.board !== false && nick
     for (const map of MAP_IDS) {
-      const r = save.v >= 3 ? save.records?.[map] : map === FIRST_MAP && save.records // before v3: one map
+      const r = save.v >= 4 && save.records?.[map] // times from older saves belong to circuits that are gone
       const t = FIELDS.map(f => { const v = r?.[f]; return Number.isInteger(v) && v >= MIN_TIME * (f === 'lap' ? 1 : +f[1]) && v <= MAX_TIME ? v : null })
-      const old = this.#one('SELECT * FROM boards WHERE map = ? AND uid = ?', map, uid)
-      if (!open || t.every(v => v == null)) { if (old) this.sql.exec('DELETE FROM boards WHERE map = ? AND uid = ?', map, uid) }
-      else if (!old || old.nickname !== nick || FIELDS.some((f, i) => old[f] !== t[i])) this.sql.exec('INSERT OR REPLACE INTO boards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', map, uid, nick, ...t)
+      const old = this.#one('SELECT * FROM boards2 WHERE map = ? AND uid = ?', map, uid)
+      if (!open || t.every(v => v == null)) { if (old) this.sql.exec('DELETE FROM boards2 WHERE map = ? AND uid = ?', map, uid) }
+      else if (!old || old.nickname !== nick || FIELDS.some((f, i) => old[f] !== t[i])) this.sql.exec('INSERT OR REPLACE INTO boards2 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', map, uid, nick, ...t)
     }
   }
   webSocketMessage(ws, raw) { this.social.message(ws, raw) }

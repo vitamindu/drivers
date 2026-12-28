@@ -6,7 +6,7 @@
 
 import { MAP_IDS, FIRST_MAP } from './maps.js'
 
-export const SCHEMA = 3
+export const SCHEMA = 4
 export const START_CREDITS = 1000
 export const MAX_LEVEL = 5
 export const UPGRADE_COST = [600, 1200, 2200, 3600, 5500]
@@ -61,6 +61,8 @@ const MIGRATIONS = {
   }),
   // v2 had a single map.
   2: s => ({ ...s, v: 3, records: { [FIRST_MAP]: s.records || {} } }),
+  // v4: every circuit was laid out anew, so times from the old ones mean nothing.
+  3: s => ({ ...s, v: 4, records: {} }),
 }
 
 /** Any stored value -> a valid current save, or null. Throws 'newer' for a save from a later version. */

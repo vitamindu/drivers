@@ -78,10 +78,10 @@ export class Vehicle {
   /** Rival: runs in track space with an offset line, traffic avoidance and mild rubber-banding. */
   ai(dt, cars, player, diff, go) {
     const t = this.t, p = this.p; if (!go) { this.finish(dt, .2); return }
-    const look = t.lerp(t.v, p.s + this.spd * .25), gap = player.prog - this.prog; let vt = look * (1 - .05 * this.wet) * (.80 + .17 * diff + this.skill) + clamp(gap * .045, -7, 9) * (1.1 - diff * .5); vt = Math.min(vt, 90 + diff * 9)
+    const look = t.lerp(t.v, p.s + this.spd * .25), gap = player.prog - this.prog; let vt = look * (1 - .05 * this.wet) * (.79 + .36 * diff + this.skill) + clamp(gap * .045, -7, 9) * (1.1 - diff * .5); vt = Math.min(vt, 90 + diff * 9)
     const H = t.half; let ln = clamp(t.lerp(t.line, p.s + this.spd * .5) * .75 + this.off, 2.3 - H, H - 2.3)
     for (const o of cars) { if (o === this) continue; const ds = o.prog - this.prog; if (ds > 0 && ds < 16 + this.spd * .25 && Math.abs(o.p.d - p.d) < 2.5) { ln = clamp(o.p.d + (p.d > o.p.d || o.p.d < 4.1 - H ? 2.9 : -2.9), 1.1 - H, H - 1.1); if (ds < 6.5 && Math.abs(o.p.d - p.d) < 2) vt = Math.min(vt, o.spd * .97) } }
-    this.speed += clamp(vt - this.speed, -26 * dt, Math.max(1.5, 17 * (1 - this.speed / 112)) * dt); this.acc += ((vt - this.speed) * 2 - this.acc) * Math.min(1, dt * 3); this.brake = vt < this.speed - 2 ? 1 : 0; this.nitroOn = vt > this.speed + 9 && this.speed > 45
+    this.speed += clamp(vt - this.speed, -26 * dt, Math.max(1.5, (16 + 6 * diff) * (1 - this.speed / 112)) * dt); this.acc += ((vt - this.speed) * 2 - this.acc) * Math.min(1, dt * 3); this.brake = vt < this.speed - 2 ? 1 : 0; this.nitroOn = vt > this.speed + 9 && this.speed > 45
     const lv = clamp((ln - p.d) * 1.1, -1, 1) * Math.min(6, 1 + this.speed * .09); this.lv = (this.lv || 0) + (lv - (this.lv || 0)) * Math.min(1, dt * 3)
     p.s = (p.s + this.speed * dt / Math.max(.6, 1 - p.d * t.lerp(t.k, p.s)) + t.L) % t.L; p.d = clamp(p.d + this.lv * dt, .4 - H, H - .4); const q = t.pos(p.s, p.d, this._q ||= {}); p.yaw = q.yaw; p.i = (p.s / t.ds) | 0
     const kk = -t.lerp(t.k, p.s + 6), sl = this.speed > 18 && Math.abs(kk) > 1 / 190 ? Math.sign(kk) * Math.min(.5, .16 + (Math.abs(kk) - 1 / 190) * 28) : 0; this.slip += (sl - this.slip) * Math.min(1, dt * 4); this.drift = Math.abs(this.slip) > .12 ? Math.sign(this.slip) : 0

@@ -90,7 +90,7 @@ class Engine {
   weather(w) { this.W.setWeather(w); this.wet = w === 'rain' ? 1 : 0; for (const c of this.cars) { c.wet = this.wet; c.vis.glow.visible = w === 'rain' } }
   /** Finishing order; unfinished cars follow by distance with timeMs null (online) or an estimate (AI). */
   standing() {
-    const L = this.track.L * this.o.laps, R = this.grid.map((c, slot) => { const s = c.net?.(); if (c !== this.me && s) { if (s.f) c.done = s.f / 1000; if (s.gone) c.gone = true } return { id: c.id, slot, name: c === this.me ? 'player' : c.name, player: c === this.me, gone: !!c.gone && !c.done, prog: c.prog, timeMs: c.done ? Math.round(c.done * 1000) : this.net ? null : Math.round((this.time + (L - c.prog) / 58) * 1000) } })
+    const L = this.track.L * this.o.laps, R = this.grid.map((c, slot) => { const s = c.net?.(); if (c !== this.me && s) { if (s.f) c.done = s.f / 1000; if (s.gone) c.gone = true } return { id: c.id, slot, name: c === this.me ? 'player' : c.name, player: c === this.me, gone: !!c.gone && !c.done, prog: c.prog, timeMs: c.done ? Math.round(c.done * 1000) : this.net ? null : Math.round((this.time + (L - c.prog) / 52) * 1000) } })
     return R.sort((a, b) => a.timeMs != null && b.timeMs != null ? a.timeMs - b.timeMs || a.slot - b.slot : a.timeMs != null ? -1 : b.timeMs != null ? 1 : a.gone - b.gone || b.prog - a.prog)
   }
   startRace(o) {
