@@ -219,7 +219,7 @@ ENV = dict(time='sunset', ground=[1.45, 1.12, .72], fog=[.74, .56, .43], haze=[2
 for sgn in (1, -1):
     for a, b in runs((sgn*K > 1/125) & ~TUN & ~BRI):
         for i in range(a, b, 9): chev.append([int(i), -sgn])
-json.dump(dict(name='로스앤젤레스', garage=round((N-14)*DS, 1), env=ENV, ds=DS, n=N, half=HALF, wall=WALL, tunnelU=round(float(sum(math.dist(a, b) for a, b in zip(arch, arch[1:]))), 4), x=r3(P[:, 0]), y=r3(P[:, 2]), z=r3(-P[:, 1]), k=r3(K, 5), bank=r3(bank, 4), sun=r3(RSV, 2), sky=r3(SKY, 2), tunnel=[int(v) for v in (u0, u1)], bridge=[int(v) for v in (b0, b1)],
+json.dump(dict(name='로스앤젤레스', garage=870, env=ENV, ds=DS, n=N, half=HALF, wall=WALL, tunnelU=round(float(sum(math.dist(a, b) for a, b in zip(arch, arch[1:]))), 4), x=r3(P[:, 0]), y=r3(P[:, 2]), z=r3(-P[:, 1]), k=r3(K, 5), bank=r3(bank, 4), sun=r3(RSV, 2), sky=r3(SKY, 2), tunnel=[int(v) for v in (u0, u1)], bridge=[int(v) for v in (b0, b1)],
     chevrons=chev, kinds=KIND, sunDir=r3([math.cos(SUN_AZ)*math.cos(SUN_EL), math.sin(SUN_EL), -math.sin(SUN_AZ)*math.cos(SUN_EL)], 5)), open(os.path.join(OUT, 'track.json'), 'w'), separators=(',', ':'))
 # ------------------------------------------------------------------ preview
 from PIL import Image, ImageDraw
