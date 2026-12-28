@@ -211,7 +211,7 @@ vFu = iUv.xy + vec2( iDim.w * ( position.x ) + .5, 1. - position.y ) * iUv.zw; v
   const obc = m.onBeforeCompile
   m.onBeforeCompile = s => { obc(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D( map, vFu, -.6 ); diffuseColor.rgb *= mix( vec3( .72, .82, .7 ), vec3( 1.28, 1.12, .92 ), vTint );') ; s.vertexShader = s.vertexShader.replace('attribute vec4 iUv;', 'attribute vec4 iUv; uniform vec3 uSunDir;') }
   const depth = new THREE.ShaderMaterial({ uniforms: { ...U, map: { value: atlasC } }, side: THREE.DoubleSide,
-    vertexShader: `uniform vec3 uSunDir;\n${vp}\nvoid main() { vec3 transformed; ${place(true)} if ( iDim.z > .5 ) transformed = vec3( 0., -999., 0. ); gl_Position = projectionMatrix * viewMatrix * vec4( transformed, 1. ); }`,
+    vertexShader: `uniform vec3 uSunDir;\n${vp}\nvoid main() { vec3 transformed; ${place(true)} if ( iDim.z > .5 ) transformed = vec3( 0., -999., 0. ); transformed -= uSunDir * iDim.x * .55 * position.y; gl_Position = projectionMatrix * viewMatrix * vec4( transformed, 1. ); }`,
     fragmentShader: `uniform sampler2D map; varying vec2 vFu;\nvoid main() { if ( texture2D( map, vFu ).a < .4 ) discard; gl_FragColor = vec4( 1. ); }` })
   return { material: m, depth }
 }
