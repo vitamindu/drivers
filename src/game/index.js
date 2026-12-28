@@ -1,0 +1,124 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { Track } from './track.js'
+import { Vehicle, makeVisual, DRIFT } from './vehicle.js'
+import { buildWorld } from './world.js'
+import { makeCarMaterials, U } from './shading.js'
+import { Post } from './post.js'
+import { Effects } from './effects.js'
+import { Sound } from './audio.js'
+
+const TEX = ['asphalt_c', 'asphalt_n', 'rock_c', 'rock_n', 'ground_c', 'ground_n', 'gravel_c', 'concrete_c', 'concrete_n', 'water_n', 'sky', 'foliage_c', 'foliage_n']
+const Q = {                      // target render height, MSAA, blur taps, shadow size, shadow radius
+  low: { h: 620, s: 2, taps: 0, sm: 1024, sr: 48, grass: 0 }, medium: { h: 820, s: 4, taps: 6, sm: 1536, sr: 56, grass: 1 },
+  high: { h: 1080, s: 4, taps: 10, sm: 2048, sr: 66, grass: 1 }, ultra: { h: 1480, s: 4, taps: 14, sm: 3072, sr: 84, grass: 1 },
+}
+const RIVALS = [['카이토', '#d8dadd', .6, .3], ['엘레나', '#0c2a63', .6, .3], ['마르코', '#e07b00', .35, .35], ['시온', '#101113', .7, .28], ['비앙카', '#0e5a3c', .55, .3]]
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => a - Math.round(a / 6.283185307) * 6.283185307
+
+export async function createEngine(canvas) {
+  let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }) } catch { throw new Error('webgl') }
+  if (!r.capabilities.isWebGL2) throw new Error('webgl'); return new Engine(canvas, r)
+}
+class Engine {
+  constructor(canvas, r) {
+    this.canvas = canvas; this.r = r; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false
+    this.post = new Post(r); this.cam = new THREE.PerspectiveCamera(58, 1, .12, 9000); this.input = { steer: 0, throttle: 0, brake: 0, nitro: false, drift: false, reset: false }
+    this.hud = { state: 'idle', countdown: 0, speed: 0, rpm: 0, gear: 1, nitro: 0, nitroActive: false, drifting: false, driftScore: 0, lap: 1, laps: 1, position: 1, racers: 1, time: 0, lapTime: 0, bestLap: null, progress: 0, wrongWay: false, fps: 60, map: [] }
+    this.cb = {}; this.sound = new Sound(); this.mode = 'idle'; this.camMode = 0; this.quality = 'auto'; this.q = Q.high; this.dyn = 1; this.acc = 0; this.t = 0; this.cp = new THREE.Vector3(); this.cl = new THREE.Vector3(); this.orbit = { a: .7, p: .16, v: .12, drag: false }; this.loop = this.loop.bind(this)
+    canvas.addEventListener('pointerdown', e => { this.orbit.drag = true; this.orbit.x = e.clientX; this.orbit.y = e.clientY }); addEventListener('pointermove', e => { const o = this.orbit; if (!o.drag || this.mode !== 'garage') return; o.a -= (e.clientX - o.x) * .006; o.p = clamp(o.p + (e.clientY - o.y) * .003, .03, .7); o.x = e.clientX; o.y = e.clientY; o.v = 0 }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { this.orbit.drag = false })
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.emit('contextlost') })
+  }
+  on(e, f) { (this.cb[e] ||= []).push(f) }
+  emit(e, d) { (this.cb[e] || []).forEach(f => f(d)) }
+  async load(prog = () => {}) {
+    const base = new URL('./assets/', document.baseURI).href; let man = null; try { man = await (await fetch(base + 'manifest.json')).json() } catch { }
+    const files = man ? man.files : { 'car.glb': 7e5, 'world.glb': 2e6 }; const total = Object.values(files).reduce((a, b) => a + b, 0) || 1; let got = 0
+    const get = async f => { const res = await fetch(base + f); if (!res.ok) throw new Error(f + ' ' + res.status); if (!res.body) return res.arrayBuffer(); const rd = res.body.getReader(), ch = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; got += value.length; prog(Math.min(.9, got / total * .9)) } const o = new Uint8Array(n); let p = 0; for (const c of ch) { o.set(c, p); p += c.length } return o.buffer }
+    const opt = async f => man?.files[f] ? get(f).catch(e => { console.warn(e.message); return null }) : null
+    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glb = async (f, o) => { const b = await (o ? opt(f) : get(f)); return b && gl.parseAsync(b, '') }, js = async (f, o) => { const b = await (o ? opt(f) : get(f)); return b && JSON.parse(new TextDecoder().decode(b)) }
+    const tex = {}; const loadTex = async n => { const b = await (n.startsWith('foliage') ? opt : get)(n + '.webp'); if (!b) return; const im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: n === 'sky' ? 'flipY' : 'none' }); const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = n.endsWith('_c') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; tex[n] = t }
+    const [car, lod, world, props, track, foliage, propsJson, sc] = await Promise.all([glb('car.glb'), glb('car_lod.glb'), glb('world.glb'), glb('props.glb', 1), js('track.json'), js('foliage.json', 1), js('props.json', 1), get('scatter.bin'), ...TEX.map(loadTex)])
+    for (const g of [car, lod]) g.scene.traverse(o => { if (o.isMesh && !o.geometry.attributes.color) o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 4).fill(1), 4)) })
+    this.track = new Track(track); this.track.lengthKm = +(this.track.L / 1000).toFixed(2); this.carGltf = car; prog(.92); await new Promise(f => setTimeout(f, 0))
+    this.W = buildWorld({ tex, world, props, propsJson, track, foliage: foliage && tex.foliage_c && tex.foliage_n ? foliage : null, scatter: new Float32Array(sc) }, this.r); this.scene = this.W.scene; this.fx = new Effects(this.scene, this.W.sunDir)
+    this.cars = []; for (let i = 0; i < 6; i++) { const v = new Vehicle(this.track, makeVisual(i ? lod : car, makeCarMaterials)); v.spec(); this.scene.add(v.vis.group); v.vis.group.visible = i === 0; if (i) { const R = RIVALS[i - 1]; v.name = R[0]; v.vis.setPaint({ color: R[1], metal: R[2], rough: R[3] }) } this.cars.push(v) } this.me = this.cars[0]; this.applyQ(); prog(.95)
+    this.mode = 'garage'; this.place(); this.camera(0, true); try { await this.r.compileAsync(this.scene, this.cam) } catch { } this.frame(0); prog(1); this.last = performance.now(); if (!this.manual) requestAnimationFrame(this.loop); addEventListener('resize', () => this.resize())
+  }
+  setQuality(q) { this.quality = q; this.q = Q[q] || Q.high; this.dyn = 1; if (this.W) this.applyQ() }
+  applyQ() { const q = this.q, s = this.W.sun.shadow; if (s.mapSize.x !== q.sm) { s.mapSize.set(q.sm, q.sm); s.map?.dispose(); s.map = null } this.W.shadowR = q.sr; this.post.setTaps(q.taps); this.W.grass?.forEach(m => m.visible = !!q.grass); this.resize() }
+  resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2.5), full = h * dpr, out = Math.min(full, 1600) / h; this.r.setPixelRatio(out); this.r.setSize(w, h, false); const k = Math.min(1, this.q.h / full) * this.dyn; this.post.size(w * dpr * k, full * k, this.q.s); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }
+  setAudio(v) { this.sound.set(v) } unlockAudio() { this.sound.unlock() }
+  setPaint(p) { this.me?.vis.setPaint(p) }
+  place() { const g = this.garageS ?? (this.garageS = this.track.garage ?? this.pickGarage()); this.me.reset(g, 0); this.me.yaw += .0; this.cars.forEach((c, i) => c.vis.group.visible = i === 0) }
+  pickGarage() { return this.track.L - 60 }
+  showGarage({ paint } = {}) { this.mode = 'garage'; this.hud.state = 'idle'; if (paint) this.setPaint(paint); this.place(); this.fx.clear(); this.orbit.v = .12; this.camera(0, true) }
+  stop() { this.showGarage() }
+  startRace(o) {
+    this.o = { mode: 'race', laps: 2, opponents: 5, difficulty: .5, assist: {}, ...o }; const n = this.o.mode === 'timeattack' ? 0 : clamp(this.o.opponents | 0, 0, 5), T = this.track; if (o.paint) this.setPaint(o.paint); this.me.spec(this.o.upgrades); this.fx.clear()
+    this.grid = [...this.cars.slice(1, n + 1), this.me]; this.grid.forEach((c, i) => { c.reset(T.L - 9 - i * 9.5, i % 2 ? -2.9 : 2.9); c.skill = (.5 - i / 6) * .05; c.off = ((i * 1.7) % 3 - 1.5) * .9; c.done = 0; c.lv = 0 }); this.cars.forEach((c, i) => c.vis.group.visible = i === 0 || i <= n)
+    const h = this.hud; Object.assign(h, { state: 'intro', countdown: 0, lap: 1, laps: this.o.laps, position: this.grid.length, racers: this.grid.length, time: 0, lapTime: 0, bestLap: null, progress: 0, driftScore: 0, wrongWay: false }); h.map = this.grid.map(c => ({ x: 0, y: 0, player: c === this.me })); this.mode = 'race'; this.phase = 0; this.time = 0; this.lapStart = 0; this.lapN = 1; this.top = 0; this.dscore = 0; this.paused = false; this.wasN = false; this.camera(0, true)
+  }
+  restart() { this.startRace(this.o) } pause() { this.paused = true; this.sound.update({ on: false, rpm: 0, throttle: 0, speed: 0, skid: 0, scrape: 0 }) } resume() { this.paused = false; this.last = performance.now() } cycleCamera() { this.camMode = (this.camMode + 1) % 3 }
+  sim(dt) {
+    const h = this.hud, me = this.me, P0 = h.state; this.phase += dt
+    if (h.state === 'intro' && this.phase > 4.2) { h.state = 'countdown'; this.phase = 0; h.countdown = 0 }
+    if (h.state === 'countdown') { const c = 3 - Math.floor(this.phase / .95); if (c !== h.countdown) { h.countdown = Math.max(0, c); if (c > 0) { this.emit('countdown', c); this.sound.beep(false) } } if (this.phase >= 2.85) { h.state = 'racing'; h.countdown = 0; this.emit('countdown', 0); this.sound.beep(true); this.phase = 0 } }
+    const go = h.state === 'racing' || h.state === 'finished', I = this.input, ass = this.o.assist || {}
+    if (go) { if (h.state === 'racing') this.time += dt; let inp = I; if (h.state === 'finished') { me.speed = me.spd; me.skill = 0; me.off = 0; me.ai(dt, this.grid, me, .3, true); inp = null } else { if (I.reset && !this.rs) { const pr = me.prog; me.reset(me.p.s, 0); me.prog = pr; me.vx = Math.cos(me.yaw) * 12; me.vz = Math.sin(me.yaw) * 12 } this.rs = I.reset; me.step(dt, { steer: clamp(I.steer, -1, 1), throttle: I.throttle, brake: I.brake, nitro: I.nitro, drift: I.drift }, ass.steering ?? .6) } }
+    else { me.finish(dt, 0); me.rpm = .15 + (h.state === 'countdown' ? .45 * Math.abs(Math.sin(this.phase * 5)) * I.throttle : 0) }
+    for (const c of this.grid) if (c !== me) { c.ai(dt, this.grid, me, this.o.difficulty, go) }
+    if (h.state === 'racing') for (const c of this.grid) if (c !== me) { const k = me.collide(c); if (k > .12 && (this.lastHit || 0) < this.t - .25) { this.lastHit = this.t; this.impact(k * .8) } }
+    if (h.state === 'racing') { let dr = 0; for (const c of this.grid) if (c !== me) { const ds = c.prog - me.prog; if (ds > 4.5 && ds < 34 && Math.abs(c.p.d - me.p.d) < 1.9 && me.spd > 35) dr = Math.max(dr, 1 - (ds - 4.5) / 30) } me.draft += (dr - me.draft) * Math.min(1, dt * 3) }     // slipstream
+    while (me.events.length) { const [n, d] = me.events.shift(); this.emit(n, d); if (n === 'boost') { this.sound.whoosh(d.kind === 'over' ? 1 : .5 + d.level * .12); this.kick = d.kind === 'over' ? 1 : .35 + d.level * .15 } else if (n === 'driftlevel') this.sound.level(d.level) }
+    if (me.hit > 1.5) this.impact(Math.min(1, me.hit / 14))
+    // laps
+    const L = this.track.L; if (h.state === 'racing') { const lap = Math.floor(me.prog / L) + 1; if (lap > this.lapN) { const ms = (this.time - this.lapStart) * 1000; this.lapStart = this.time; const best = h.bestLap == null || ms < h.bestLap; if (best) h.bestLap = ms; this.emit('lap', { lap: this.lapN, ms, best }); this.lapN = lap; if (lap > this.o.laps) this.finishRace() } this.top = Math.max(this.top, me.spd * 3.6) }
+    for (const c of this.grid) if (c !== me && !c.done && c.prog >= L * this.o.laps) c.done = this.time
+    if (me.nitroOn !== this.wasN) { this.wasN = me.nitroOn; this.emit('nitro', me.nitroOn) } if (!me.drift && me.driftScore > 60) { this.dscore += me.driftScore; this.emit('drift', { score: Math.round(me.driftScore) }); me.driftScore = 0 } else if (!me.drift) me.driftScore = 0
+    this.particles(dt)
+  }
+  impact(k) { this.shake = Math.max(this.shake || 0, k); this.emit('hit', k); this.sound.hit(k); const m = this.me, sd = Math.sign(m.p.d) || 1, nx = Math.sin(m.p.yaw) * sd, nz = -Math.cos(m.p.yaw) * sd; for (let i = 0; i < 14 * k; i++) this.fx.emit(1, m.x + nx * .95 + Math.cos(m.yaw) * (Math.random() * 3 - 1), m.y + .3 + Math.random() * .4, m.z + nz * .95 + Math.sin(m.yaw) * (Math.random() * 3 - 1), m.vx * .6 - nx * 3 * Math.random() + Math.random() * 3, 1 + Math.random() * 4, m.vz * .6 - nz * 3 * Math.random() + Math.random() * 3, .07 + Math.random() * .07, .25 + Math.random() * .4, 1) }
+  particles(dt) {
+    for (const c of this.grid) { const me = c === this.me; const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), sl = Math.abs(c.slip) * Math.min(1, c.spd / 20), wheelspin = me && this.hud.state === 'racing' && this.phase < 1.6 ? 1 - this.phase / 1.6 : 0, k = Math.min(1, Math.max(0, sl - .07) * 4 + wheelspin * .8); c.skidK = k
+      if (me || k > .05) for (const z of [-.84, .84]) { const x = c.x - cs * 1.32 - sn * z, w = c.z - sn * 1.32 + cs * z; this.fx.skid(c.p.i * 0 + this.grid.indexOf(c) * 2 + (z > 0 ? 1 : 0), x, this.track.height(c.p.s, c.p.d) + .012, w, -sn, cs, k * .55); if (k > .08 && Math.random() < dt * 55 * k) this.fx.emit(0, x, c.y + .22, w, c.vx * .35 + Math.random() - .5, .5 + Math.random() * .7, c.vz * .35 + Math.random() - .5, .7, .9 + Math.random() * .7, .34 * k) }
+      if (me && c.scrape && Math.random() < dt * 60 * c.scrape) { const sd = Math.sign(c.p.d), nx = Math.sin(c.p.yaw) * sd, nz = -Math.cos(c.p.yaw) * sd; this.fx.emit(1, c.x + nx + cs * (Math.random() * 3 - 1), c.y + .5, c.z + nz + sn * (Math.random() * 3 - 1), c.vx * .7 - nx * 2, 1 + Math.random() * 3, c.vz * .7 - nz * 2, .08, .4, 1) } }
+  }
+  finishRace() {
+    const h = this.hud, L = this.track.L * this.o.laps; h.state = 'finished'; this.phase = 0; const mine = this.time * 1000; const res = this.grid.map(c => ({ c, timeMs: c === this.me ? mine : (c.done || this.time + (L - c.prog) / 58) * 1000 })).sort((a, b) => a.timeMs - b.timeMs); const pos = res.findIndex(x => x.c === this.me) + 1; h.position = pos; if (this.me.driftScore > 60) this.dscore += this.me.driftScore; this.me.driftScore = 0; this.me.drift = 0; this.me.nitroOn = false; this.me.boost = 0
+    this.emit('finish', { position: pos, racers: this.grid.length, timeMs: Math.round(mine), bestLapMs: Math.round(h.bestLap), laps: this.o.laps, topSpeed: Math.round(this.top), driftScore: Math.round(this.dscore), results: res.map(x => ({ name: x.c === this.me ? 'player' : x.c.name, timeMs: Math.round(x.timeMs), player: x.c === this.me })) })
+  }
+  updateHud() {
+    const h = this.hud, m = this.me, L = this.track.L; h.speed = m.spd * 3.6; h.rpm = m.rpm; h.gear = m.speed < -1 ? 0 : m.gear; h.nitro = m.nitro; h.nitroActive = m.nitroOn; h.drifting = !!m.drift; h.driftScore = Math.round(m.driftScore); h.driftLevel = m.level; h.driftMult = DRIFT.mult[m.level]; h.driftCharge = m.level >= 3 ? 1 : (m.charge - (m.level ? DRIFT.need[m.level - 1] : 0)) / (DRIFT.need[m.level] - (m.level ? DRIFT.need[m.level - 1] : 0)); h.boost = m.boost > 0 ? m.boost / m.boostMax : 0; h.overdrive = m.over; h.nitroFull = m.nitro > .985; h.draft = m.draft; h.time = this.time * 1000; h.lapTime = (this.time - this.lapStart) * 1000; h.lap = clamp(this.lapN, 1, h.laps); h.progress = clamp(m.prog / (L * h.laps), 0, 1); h.wrongWay = m.spd > 6 && Math.cos(m.yaw - m.p.yaw) < -.4
+    if (h.state !== 'finished') { let p = 1; for (const c of this.grid) if (c !== m && c.prog > m.prog) p++; h.position = p } for (let i = 0; i < this.grid.length; i++) { h.map[i].x = this.track.mx(this.grid[i].x); h.map[i].y = this.track.mz(this.grid[i].z) }
+  }
+  camera(dt, snap) {
+    const m = this.me, c = this.cam, T = this.track, P = this.cp, K = this.cl; let fov = 58, roll = 0; const tmp = this._v ||= new THREE.Vector3()
+    if (this.mode === 'garage') { const o = this.orbit; o.v = lerp(o.v, o.drag ? 0 : .10, Math.min(1, dt)); if (!o.drag) o.a += o.v * dt; const R = 6.3, asp = c.aspect; P.set(m.x + Math.cos(m.yaw + o.a) * Math.cos(o.p) * R, m.y + .45 + Math.sin(o.p) * R, m.z + Math.sin(m.yaw + o.a) * Math.cos(o.p) * R); K.set(m.x, m.y + .52, m.z); fov = asp < 1 ? 62 : 40 }
+    else if (this.hud.state === 'intro') { const k = this.phase / 4.2, S = k < .5 ? 0 : 1, u = S ? (k - .5) * 2 : k * 2, cs = Math.cos(m.yaw), sn = Math.sin(m.yaw), rel = (f, y, s) => tmp.set(m.x + cs * f - sn * s, m.y + y, m.z + sn * f + cs * s); if (!S) { P.copy(rel(lerp(9, 4.5, u), lerp(.5, .8, u), lerp(3.8, 2.6, u))); K.copy(rel(0, .6, 0)); fov = 42 } else { const e = u * u * (3 - 2 * u); P.copy(rel(lerp(-1.5, -6.2, e), lerp(.9, 2.0, e), lerp(-3.6, 0, e))); K.copy(rel(lerp(1, 6, e), lerp(.7, 1.0, e), 0)); fov = lerp(48, 60, e) } }
+    else if (this.hud.state === 'finished') { const a = this.phase * .35 + 2.6, R = 6.5; P.set(m.x + Math.cos(m.yaw + a) * R, m.y + 1.3, m.z + Math.sin(m.yaw + a) * R); K.set(m.x, m.y + .6, m.z); fov = 50 }
+    else {
+      const v = m.spd / 95, md = this.camMode; this.cy = snap || this.cy === undefined ? m.yaw : this.cy; const vyaw = m.spd > 4 && m.speed > 0 ? Math.atan2(m.vz, m.vx) : m.yaw, want = m.yaw + wrap(vyaw - m.yaw) * .55 + m.yr * .06; this.cy += wrap(want - this.cy) * (1 - Math.exp(-dt * 9)); const cs = Math.cos(this.cy), sn = Math.sin(this.cy); this.nk = lerp(this.nk || 0, m.nitroOn ? (m.over ? 1.5 : 1) : m.boost > 0 ? .6 : 0, 1 - Math.exp(-dt * 5)); this.kick = Math.max(0, (this.kick || 0) - dt * 2); this.sh = (this.shake || 0); this.shake = Math.max(0, (this.shake || 0) - dt * 2.4)
+      const n = (f, q) => (Math.sin(this.t * f + q) + Math.sin(this.t * f * 1.73 + q * 2.1)) * .5, jit = v * v * .010 + this.nk * .014 + this.sh * .12; const pt = m.pitch * Math.cos(wrap(m.yaw - m.p.yaw))
+      if (md === 0) { this.ld = lerp(this.ld ?? 5.7, 5.55 + clamp(m.acc * .03, -.6, .5) + this.nk * .75, 1 - Math.exp(-dt * 4)); const D = this.ld; P.set(m.x - cs * D, 0, m.z - sn * D); const bs = m.p.s - D, gy = T.height(((bs % T.L) + T.L) % T.L, m.p.d); this.chy = snap || this.chy === undefined ? gy : lerp(this.chy, gy, 1 - Math.exp(-dt * 12)); P.y = this.chy + 1.72 - v * .22; K.set(m.x + cs * 7, m.y + 1.02 + Math.sin(pt) * 5, m.z + sn * 7); fov = 60 + v * 15 + this.nk * 9 + this.kick * 8 }
+      else { const f = md === 1 ? .55 : 2.1, y = md === 1 ? 1.24 : .62; const c2 = Math.cos(m.yaw), s2 = Math.sin(m.yaw); P.set(m.x + c2 * f, m.y + y + Math.sin(pt) * f, m.z + s2 * f); K.set(P.x + c2 * 10, P.y + Math.sin(pt) * 10 - (md === 1 ? .55 : 0), P.z + s2 * 10); fov = 66 + v * 13 + this.nk * 8; roll = -m.roll * .8 }
+      P.x += n(37, 1) * jit; P.y += n(43, 4) * jit; P.z += n(31, 7) * jit; roll += -m.yr * v * .035 + n(29, 2) * jit * .25
+    }
+    c.position.copy(P); c.up.set(0, 1, 0); c.lookAt(K); if (roll) c.rotateZ(roll); if (c.aspect < 1.4) fov *= 1.06; if (Math.abs(c.fov - fov) > .01) { c.fov = snap ? fov : lerp(c.fov, fov, 1 - Math.exp(-(dt || .016) * 8)); c.updateProjectionMatrix() } c.updateMatrixWorld()
+  }
+  frame(dt) {
+    const m = this.me, T = this.track; this.t += dt; if (this.mode === 'race') { if (!this.paused) { this.acc = Math.min(this.acc + dt, .1); const h = 1 / 120; while (this.acc >= h) { this.sim(h); this.acc -= h } this.updateHud(); this.grid.forEach(c => c.sync(dt)) } } else { m.finish(dt, 0); m.rpm = .13; m.steer = .55; m.sync(dt) }
+    if (!this.paused) { this.camera(dt); this.fx.update(dt) }
+    U.uTime.value = this.t; U.uCarPos.value.set(m.x, m.y, m.z); const yw = T.yawAt(m.p.s), sky = T.lerp(T.sky, m.p.s); U.uTunDir.value.set(Math.cos(yw), Math.sin(yw)); const k = clamp((.95 - sky) / .6, 0, 1), sm = ((m.p.s % 12) + 12) % 12; U.uTunC.value.set(T.lerp(T.x, m.p.s) - Math.cos(yw) * sm, T.lerp(T.z, m.p.s) - Math.sin(yw) * sm, T.lerp(T.y, m.p.s), k); this.fx.mat.uniforms.lit.value = T.lerp(T.sun, m.p.s)
+    const f = this.post.final.uniforms, v = this.mode === 'race' && this.hud.state === 'racing' ? m.spd / 95 : 0; f.time.value = this.t % 100; f.blur.value = lerp(f.blur.value, this.paused ? 0 : Math.max(0, v - .25) * .10 + (v ? this.nk * .06 : 0), .2); f.nitro.value = lerp(f.nitro.value, v ? Math.min(1, this.nk || 0) : 0, .12); this.ex = lerp(this.ex ?? 1, lerp(1.3, 2.0, k), 1 - Math.exp(-dt * 1.8)); f.exposure.value = this.ex
+    const s = this._s ||= new THREE.Vector3(); s.copy(this.W.sunDir).multiplyScalar(1000).add(this.cam.position).project(this.cam); const vis = s.z < 1 && Math.abs(s.x) < 1.15 && Math.abs(s.y) < 1.15 ? T.lerp(T.sun, m.p.s) * (this.mode === 'garage' ? 1 : 1) : 0; f.sun.value.set(s.x * .5 + .5, s.y * .5 + .5, lerp(f.sun.value.z, vis, .12))
+    const fd = this._f ||= new THREE.Vector3(); this.cam.getWorldDirection(fd); fd.y = 0; fd.normalize(); this.W.follow(this.mode === 'garage' ? m.x - fd.x * 10 : m.x, m.y, this.mode === 'garage' ? m.z - fd.z * 10 : m.z, fd.x, fd.z)
+    this.r.info.reset(); this.post.render(this.scene, this.cam); this.sound.update({ on: this.mode === 'race' && !this.paused, rpm: m.rpm, throttle: this.input.throttle, speed: m.spd, skid: m.skidK || 0, nitro: m.nitroOn || m.boost > 0, scrape: m.scrape || 0, tunnel: k > .5 })
+  }
+  loop(now) {
+    requestAnimationFrame(this.loop); if (document.hidden) { this.last = now; return } const raw = (now - this.last) / 1000; this.last = now; const dt = Math.min(raw, .1); this.frame(dt)
+    this.fa = lerp(this.fa || 1 / 60, raw, .06); this.hud.fps = 1 / this.fa; this.fc = (this.fc || 0) + 1        // dynamic resolution
+    if (this.quality === 'auto' && this.fc > 75 && !this.paused) { let d = this.dyn; if (this.fa > 1 / 52) d *= this.fa > 1 / 40 ? .86 : .94; else if (this.fa < 1 / 58.5 && this.fc > 260) d *= 1.05; d = clamp(d, .5, 1.12); if (Math.abs(d - this.dyn) > .01) { this.dyn = d; if (d <= .56 && this.q === Q.high) { this.q = Q.medium; this.dyn = .85; this.applyQ() } else this.resize(); this.fc = 0; this.fa = 1 / 57 } }
+  }
+}
