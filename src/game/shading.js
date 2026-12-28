@@ -9,6 +9,7 @@ export const U = {                       // uniforms shared by every material
   uTunDir: { value: new THREE.Vector2(1, 0) }, uTunC: { value: new THREE.Vector4(0, 0, 0, 0) },   // tunnel centre x,z at the car, road y, amount 0..1
   uTunU: { value: 24 }, uTunS: { value: new THREE.Vector2(-9, -9) },    // where the tunnel is, metres along the track
  //                 // tunnel arch perimeter
+  uHalf: { value: 11.5 }, uLampS: { value: new THREE.Vector2(6.4, 7) },   // half width of the road, tunnel lamp strips (sideways, height)
   uNeon: { value: new THREE.Vector4(-9, -9, -9, -9) }, uNeonK: { value: 0 },   // streets lined with signs (metres along the track) and how strongly wet asphalt mirrors them
   uSkyR: { value: 16 }, uSkyK: { value: 1 }, uLamp: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3(1, 1, 1) },   // brightness of white in the sky picture, sky brightness, baked artificial light colour, ground tint
   uWet: { value: 0.55 }, uRain: { value: 0 }, uSunK: { value: 1 }, uHaze: { value: new THREE.Vector3(2.1, 1.25, .62) }, uHead: { value: new THREE.Vector3(1, 0, 0) },   // rain amount, sun strength, haze glow, headlight dir + strength
@@ -45,15 +46,15 @@ export function patch(m, { key, vpars = '', vert = '', vpos = '', pars = '', col
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec4 vBake; ${baked === 'attr' ? 'attribute vec4 color;' : ''}\n#ifdef USE_INSTANCING\nattribute vec2 iBake;\n#endif\n${vpars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vert}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wpX = vec4( transformed, 1. );\n#ifdef USE_INSTANCING\n wpX = instanceMatrix * wpX;\n#endif\n vW = ( modelMatrix * wpX ).xyz; ${baked === 'attr' ? 'vBake = color;' : baked === 'none' ? 'vBake = vec4( 1., 1., 1., .3 );' : baked}\n#ifdef USE_INSTANCING\n vBake.ra *= iBake;\n#endif\n${vpos}`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec4 vBake; float gSun = 1., gSky = 1., gLamp = 0.;\nuniform float uTime, uWet, uRain, uSunK, uTunU; uniform vec2 uTunS; uniform sampler2D tNoise; uniform vec3 uCarPos, uHead, uLamp, uGround; uniform vec2 uTunDir; uniform vec4 uTunC;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec4 vBake; float gSun = 1., gSky = 1., gLamp = 0.;\nuniform float uTime, uWet, uRain, uSunK, uTunU, uHalf; uniform vec2 uLampS; uniform vec2 uTunS; uniform sampler2D tNoise; uniform vec3 uCarPos, uHead, uLamp, uGround; uniform vec2 uTunDir; uniform vec4 uTunC;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float LOD( vec2 u ) { vec2 a = dFdx( u ), b = dFdy( u ); return .5 * log2( max( 1e-12, .5 * ( dot( a, a ) + dot( b, b ) ) ) ) + 10.; } // mip level for the 1024 px surface textures
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return textureLod( tNoise, ( mod( i, 256. ) + f + .5 ) / 256., 0. ).r; }
 float lampRow( float s, float w ) { float a = abs( fract( s / 12. ) - .5 ) * 12.; return smoothstep( w, 0., a - 1.3 ); }
-// mirror ray against the tunnel's lamp strips (7 m up, 6.4 m either side)
+// mirror ray against the tunnel's lamp strips
 float lampReflect( vec3 p, vec3 r, float rough ) {
-  if ( uTunC.w < .01 || r.y < .02 ) return 0.; float t = ( uTunC.z + 7.0 - p.y ) / r.y; vec2 q = p.xz + r.xz * t - uTunC.xy; float s = dot( q, uTunDir ), l = abs( dot( q, vec2( - uTunDir.y, uTunDir.x ) ) );
-  float w = .15 + rough * 3. + t * rough * .6; return uTunC.w * lampRow( s + uTunC.w * 0., w ) * smoothstep( w + .2, .05, abs( l - 6.4 ) ) / ( 1. + rough * 9. ); }
+  if ( uTunC.w < .01 || r.y < .02 ) return 0.; float t = ( uTunC.z + uLampS.y - p.y ) / r.y; vec2 q = p.xz + r.xz * t - uTunC.xy; float s = dot( q, uTunDir ), l = abs( dot( q, vec2( - uTunDir.y, uTunDir.x ) ) );
+  float w = .15 + rough * 3. + t * rough * .6; return uTunC.w * lampRow( s + uTunC.w * 0., w ) * smoothstep( w + .2, .05, abs( l - uLampS.x ) ) / ( 1. + rough * 9. ); }
 ${pars}`)
       .replace('#include <color_fragment>', `gSun = vBake.r; gSky = vBake.g; gLamp = vBake.a;\n${color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
@@ -115,7 +116,7 @@ gWN = normalize( N0 + dn * nk );`,
     pars: tri + `uniform vec4 uNeon; uniform float uNeonK;
 // Mirror ray against the shop fronts 21 m either side: a lit ground floor with coloured signs above, one bay every 7 m. Soft, because asphalt is rough.
 vec3 neon( vec3 r, float x, float s, float rough ) {
-  vec2 e = vec2( - uTunDir.y, uTunDir.x ); float l = dot( r.xz, e ), t = ( 21. - sign( l ) * x ) / max( abs( l ), .02 ), y = r.y * t, b = ( s + dot( r.xz, uTunDir ) * t ) / 7. + 40. * step( 0., l ), i = floor( b ), f = fract( b ) - .5;
+  vec2 e = vec2( - uTunDir.y, uTunDir.x ); float l = dot( r.xz, e ), t = ( uHalf + 9.5 - sign( l ) * x ) / max( abs( l ), .02 ), y = r.y * t, b = ( s + dot( r.xz, uTunDir ) * t ) / 7. + 40. * step( 0., l ), i = floor( b ), f = fract( b ) - .5;
   float q = h21( vec2( i, 3.1 ) ), h = h21( vec2( i, 7.7 ) ), w = .16 + rough * .45 + t * .002, top = 7. + q * 15.;
   vec3 c = h < .22 ? vec3( 1., .08, .10 ) : h < .42 ? vec3( .10, .55, 1. ) : h < .58 ? vec3( 1., .16, .75 ) : h < .72 ? vec3( .08, 1., .62 ) : h < .86 ? vec3( 1., .62, .12 ) : vec3( .75, .80, 1. );
   float sg = smoothstep( .12 + w, .12 - w, abs( f ) ) * smoothstep( top + 5., top - 2., y ) * smoothstep( 2.5, 5., y ) * step( .3, q ), sh = smoothstep( 6., 2.5, y );
@@ -128,14 +129,14 @@ float line( float x, float c, float w ) { float a = fwidth( x ) * .7; return smo
 float open = max( smoothstep( .3, .8, vBake.g ), 1. - ${IN_TUNNEL('vR.y')} );
 float dist = length( vW - cameraPosition ); vec2 ruv = vR / 4.; vec4 nt = texture2D( tAn, ruv ); vec3 a = texture2D( tA, ruv ).rgb; vec3 a2 = texture2D( tA, ruv * .23 + .37 ).rgb; a = mix( a, a2, .35 ) * 1.9;
 float mac = vn( vec2( vR.x * .5, vR.y * .06 ) ), mac2 = vn( vR * vec2( .9, .22 ) + 9. );
-float wp = exp( - pow( ( abs( abs( abs( vR.x ) - 5.4 ) - 2.7 ) - .82 ) * 2.3, 2. ) ); a *= mix( 1.06, .80, wp ) * mix( .85, 1.15, mac );       // tyre-polished tracks
-float patchS = step( .80, h21( vec2( floor( vR.y / 23. ), floor( vR.x / 5.4 ) ) ) ); a *= mix( 1., .72, patchS );                      // repair patches
+float LW = ( uHalf - 1. ) / floor( ( uHalf - 1. ) / 5.2 ), lx = abs( vR.x ) / LW; float wp = exp( - pow( ( abs( abs( fract( lx ) - .5 ) * LW ) - .82 ) * 2.3, 2. ) ); a *= mix( 1.06, .80, wp ) * mix( .85, 1.15, mac );       // tyre-polished tracks
+float patchS = step( .80, h21( vec2( floor( vR.y / 23. ), floor( vR.x / LW ) ) ) ); a *= mix( 1., .72, patchS );                      // repair patches
 float corner = clamp( vBake.b, 0., 1. ); float rub = vn( vec2( vR.x * 2.6, vR.y * .018 ) ); a *= 1. - .45 * smoothstep( .55, .9, rub ) * smoothstep( .12, .4, corner );
 float wear = .55 + .45 * smoothstep( .25, .6, vn( vR * 7. ) * .6 + vn( vR * 1.3 ) * .4 );
-float ln = max( line( abs( vR.x ), 10.5, .095 ), max( max( line( vR.x, 0., .07 ), line( abs( vR.x ), 5.4, .07 ) ) * step( fract( vR.y / 12. ), .36 ), 0. ) ); ln *= wear;
-float start = step( abs( vR.y - 1.5 ), 1.5 ) * step( abs( vR.x ), 10.4 ); float chk = mod( floor( vR.y / .75 ) + floor( vR.x / .75 ), 2. );
+float ln = max( line( abs( vR.x ), uHalf - 1., .095 ), line( abs( fract( lx + .5 ) - .5 ) * LW, 0., .07 ) * step( fract( vR.y / 12. ), .36 ) * step( abs( vR.x ), uHalf - 2. ) ); ln *= wear;
+float start = step( abs( vR.y - 1.5 ), 1.5 ) * step( abs( vR.x ), uHalf - 1.1 ); float chk = mod( floor( vR.y / .75 ) + floor( vR.x / .75 ), 2. );
 vec3 c = mix( a, vec3( .62, .60, .55 ), ln ); c = mix( c, mix( vec3( .02 ), vec3( .7 ), chk ), start * wear );
-float dirt = smoothstep( 11.0, 12.1, abs( vR.x ) + ( mac2 - .5 ) * .9 ); { vec2 vu = vR / 3.; float vl = LOD( vu ); if ( dirt > .004 ) c = mix( c, textureLod( tV, vu, vl ).rgb, dirt ); }
+float dirt = smoothstep( uHalf - .5, uHalf + .6, abs( vR.x ) + ( mac2 - .5 ) * .9 ); { vec2 vu = vR / 3.; float vl = LOD( vu ); if ( dirt > .004 ) c = mix( c, textureLod( tV, vu, vl ).rgb, dirt ); }
 gPud = uWet * smoothstep( .72 - .4 * uWet, .94 - .4 * uWet, mac * .55 + mac2 * .45 + wp * .10 ) * ( 1. - dirt ) * open; float damp = max( gPud, ( uWet * .35 + uRain * .5 ) * ( 1. - dirt ) * open );
 diffuseColor.rgb = c * mix( 1., .55, damp ); gRg = mix( mix( nt.b, .55, ln * .6 ), .06, gPud ); gRg = mix( gRg, gRg * .72, damp ); gRg = mix( gRg, .24, uRain * .7 * ( 1. - dirt ) * open ); gRg = max( gRg, .05 + smoothstep( 30., 260., dist ) * .12 );
 vec3 n = unpackN( nt ); vec3 N0 = normalize( vT ); vec3 B = normalize( cross( N0, vec3( 0., 0., 1. ) ) ), Tn = cross( N0, B ); gNN = normalize( N0 + ( B * n.x + Tn * n.y ) * .42 * ( 1. - gPud ) * ( 1. - uRain * .5 ) * ( 1. - smoothstep( 10., 70., dist ) ) );

@@ -43,7 +43,7 @@ export function buildWorld(T, renderer) {
     W.clearMap()
     const track = A.track, root = W.root = new THREE.Group(), adopted = new Map(); env = track.env || {}; light = LIGHT[env.time] || LIGHT.sunset
     root.matrixAutoUpdate = false; own = Object.values(A.tex); sky = skyTex(A.tex.sky)
-    W.sunDir.set(...track.sunDir).normalize(); U.uSunDir.value.copy(W.sunDir); U.uTunU.value = track.tunnelU || 24; U.uGround.value.set(...(env.ground || [1, 1, 1]))
+    W.sunDir.set(...track.sunDir).normalize(); U.uSunDir.value.copy(W.sunDir); U.uTunU.value = track.tunnelU || 24; U.uHalf.value = track.half; U.uLampS.value.set(...(track.tunLamp || [6.4, 7])); U.uGround.value.set(...(env.ground || [1, 1, 1]))
     if (track.tunnel) U.uTunS.value.set(track.tunnel[0] * track.ds, track.tunnel[1] * track.ds); else U.uTunS.value.set(-99, -99)
     U.uNeon.value.set(-99, -99, -99, -99); (env.neon || []).forEach((v, i) => U.uNeon.value.setComponent(i, v * track.ds))
     const setup = o => { const n = o.material.name, hasC = !!o.geometry.attributes.color; if (M[n]) { o.material = M[n]; return } const key = o.material.uuid + hasC; let m = adopted.get(key); if (!m) { m = o.material.clone(); if (/^(window|neon)/i.test(n)) m.emissiveIntensity = Math.max(2.2, m.emissiveIntensity); adopt(m, hasC); adopted.set(key, m) } o.material = m }
