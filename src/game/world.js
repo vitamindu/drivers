@@ -25,8 +25,8 @@ export function buildWorld(T, renderer) {
   if (T.sky_storm) skyTex(T.sky_storm)
   const skyU = { value: T.sky_storm }, uHor = { value: new THREE.Vector3(1.2, .95, .78) }
   // sky dome (Blender render, sqrt encoded) + matching image based light
-  const skyMat = g => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: !g, uniforms: { t: skyU, uSunDir: U.uSunDir, uSunK: U.uSunK, uSkyK: U.uSkyK, uHor }, vertexShader: 'varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1. ); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSunDir, uHor; uniform float uSunK, uSkyK; void main() { vec3 n = normalize( d ); float v = asin( clamp( n.y, 0., 1. ) ) / 1.5707963; vec3 c = textureLod( t, vec2( .5 + atan( n.z, n.x ) / 6.2831853, v * .998 + .001 ), ${g ? '3.' : '0.'} ).rgb; c = c * c * 16. * uSkyK;
+  const skyMat = g => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: !g, uniforms: { t: skyU, uSunDir: U.uSunDir, uSunK: U.uSunK, uSkyK: U.uSkyK, uSkyR: U.uSkyR, uHor }, vertexShader: 'varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1. ); gl_Position = p.xyww; }',
+    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSunDir, uHor; uniform float uSunK, uSkyK, uSkyR; void main() { vec3 n = normalize( d ); float v = asin( clamp( n.y, 0., 1. ) ) / 1.5707963; vec3 c = textureLod( t, vec2( .5 + atan( n.z, n.x ) / 6.2831853, v * .998 + .001 ), ${g ? '3.' : '0.'} ).rgb; c = c * c * uSkyR * uSkyK;
  ${g ? 'c = min( c, vec3( 5. ) ); float k = smoothstep( .02, -.10, n.y ); c = mix( c, mix( vec3( .10, .12, .13 ), vec3( .17, .13, .09 ), .5 + .5 * n.x ) * min( uSkyK, 1. ), k );' : 'float s = max( dot( n, uSunDir ), 0. ); c += uSunK * vec3( 1., .62, .3 ) * ( pow( s, 24. ) * .35 + pow( s, 5000. ) * 30. ); c = mix( c, uHor * ( .55 + .5 * uSunK * pow( s, 3. ) ), smoothstep( .05, .0, n.y ) * .55 );'} gl_FragColor = vec4( c, 1. ); }` })
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat(false)); dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome)
   const es = new THREE.Scene(), ed = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat(true)); ed.frustumCulled = false; es.add(ed); const pm = new THREE.PMREMGenerator(renderer)
@@ -89,9 +89,9 @@ export function buildWorld(T, renderer) {
     const P0 = new THREE.Object3D(), mm = new THREE.Matrix4(), protos = {}; A.props.scene.updateMatrixWorld(true); A.props.scene.traverse(o => { if (A.propsJson[o.name] && !protos[o.name]) protos[o.name] = o })
     for (const [k, list] of Object.entries(A.propsJson)) {
       const P = protos[k]; if (!P) { console.warn('prop missing', k); continue } if (!list.length) continue
-      const size = new THREE.Box3().setFromObject(P).getSize(new THREE.Vector3()).length(), n = list.length, inv = new THREE.Matrix4().copy(P.matrixWorld).invert(), bake = new Float32Array(n * 2), kind = { n, size, far: Math.min(1700, Math.max(140, size * 130)), pos: new Float32Array(n * 3), bake, parts: [], near: 0, count: 0 }
+      const size = new THREE.Box3().setFromObject(P).getSize(new THREE.Vector3()).length(), n = list.length, bake = new Float32Array(n * 2), kind = { n, size, far: Math.min(1700, Math.max(140, size * 130)), pos: new Float32Array(n * 3), bake, parts: [], near: 0, count: 0 }
       list.forEach((q, i) => { kind.pos.set([q[0], q[1], q[2]], i * 3); bake[i * 2] = q[5] ?? 1; bake[i * 2 + 1] = q[6] ?? 1 })
-      P.traverse(c => { if (!c.isMesh) return; colorFix(c); setup(c); const local = c.matrixWorld.clone(); if (!P.isMesh) local.premultiply(inv)
+      P.traverse(c => { if (!c.isMesh) return; colorFix(c); setup(c); const local = c.matrixWorld // prototypes stand at the origin; their nodes carry the packed file's scale
         const im = new THREE.InstancedMesh(c.geometry, c.material, n), all = new Float32Array(n * 16), ib = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)
         list.forEach((q, i) => { P0.position.set(q[0], q[1], q[2]); P0.rotation.set(0, q[3], 0); P0.scale.setScalar(q[4] ?? 1); P0.updateMatrix(); mm.multiplyMatrices(P0.matrix, local).toArray(all, i * 16) })
         c.geometry.setAttribute('iBake', ib); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ib.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.matrixAutoUpdate = false; im.receiveShadow = true; im.castShadow = size > .8; im.count = 0; solidShadow(im); const plain = !!im.customDepthMaterial
@@ -116,7 +116,7 @@ export function buildWorld(T, renderer) {
   W.setWeather = w => {
     if (W.weather === w) return; W.weather = w; const p = { ...(light[w] || light.clear) }
     if (w === 'clear') { if (env.sunI != null) p.i = env.sunI; if (env.envI != null) p.env = env.envI; if (env.fogD != null) p.fd = env.fogD; for (const k of ['sun', 'fog', 'haze', 'hor']) if (env[k]) p[k] = env[k] }
-    skyU.value = p.storm && T.sky_storm ? T.sky_storm : sky; uHor.value.set(...p.hor); U.uSunK.value = p.k; U.uSkyK.value = p.skyK
+    skyU.value = p.storm && T.sky_storm ? T.sky_storm : sky; uHor.value.set(...p.hor); U.uSunK.value = p.k; U.uSkyK.value = p.skyK; U.uSkyR.value = skyU.value === T.sky_storm ? 4 : 16
     if (!envs[w]) envs[w] = pm.fromScene(es, 0, .1, 10)
     scene.environment = envs[w].texture; scene.environmentIntensity = p.env; dl.color.setRGB(...p.sun); dl.intensity = p.i; dl.shadow.intensity = p.sh; scene.fog.color.setRGB(...p.fog); scene.fog.density = p.fd; U.uHaze.value.set(...p.haze); U.uWet.value = p.wet; U.uRain.value = p.rain; W.head = p.head; W.ex = p.ex
     const l = env.lamp || [0, 0, 0], li = env.lampI ?? 1; U.uLamp.value.set(...l).multiplyScalar(li * 1.6); W.lamp = env.lamp ? li : 0

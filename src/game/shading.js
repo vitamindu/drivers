@@ -9,7 +9,7 @@ export const U = {                       // uniforms shared by every material
   uTunDir: { value: new THREE.Vector2(1, 0) }, uTunC: { value: new THREE.Vector4(0, 0, 0, 0) },   // tunnel centre x,z at the car, road y, amount 0..1
   uTunU: { value: 24 }, uTunS: { value: new THREE.Vector2(-9, -9) },    // where the tunnel is, metres along the track
  //                 // tunnel arch perimeter
-  uSkyK: { value: 1 }, uLamp: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3(1, 1, 1) },   // sky brightness, baked artificial light colour, ground tint
+  uSkyR: { value: 16 }, uSkyK: { value: 1 }, uLamp: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3(1, 1, 1) },   // brightness of white in the sky picture, sky brightness, baked artificial light colour, ground tint
   uWet: { value: 0.55 }, uRain: { value: 0 }, uSunK: { value: 1 }, uHaze: { value: new THREE.Vector3(2.1, 1.25, .62) }, uHead: { value: new THREE.Vector3(1, 0, 0) },   // rain amount, sun strength, haze glow, headlight dir + strength
 }
 const SC = THREE.ShaderChunk
@@ -167,9 +167,9 @@ export function makeWater(T, skyU) {
     fog: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...U, tN: { value: T.water_n }, tSky: skyU },
     vertexShader: `varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4( position, 1. ); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}`,
-    fragmentShader: `varying vec3 vW; uniform float uTime, uSunK, uSkyK; uniform sampler2D tN, tSky;\n#include <common>\n#include <fog_pars_fragment>
+    fragmentShader: `varying vec3 vW; uniform float uTime, uSunK, uSkyR, uSkyK; uniform sampler2D tN, tSky;\n#include <common>\n#include <fog_pars_fragment>
 vec2 nn( vec2 p ) { return texture2D( tN, p ).xy * 2. - 1.; }
-vec3 sky( vec3 d ) { float v = asin( clamp( d.y, 0.004, 1. ) ) / 1.5708; vec3 c = textureLod( tSky, vec2( .5 + atan( d.z, d.x ) / 6.28318, v ), 2.5 ).rgb; return min( c * c * 16., vec3( 5. ) ) * uSkyK; }
+vec3 sky( vec3 d ) { float v = asin( clamp( d.y, 0.004, 1. ) ) / 1.5708; vec3 c = textureLod( tSky, vec2( .5 + atan( d.z, d.x ) / 6.28318, v ), 2.5 ).rgb; return min( c * c * uSkyR, vec3( 5. ) ) * uSkyK; }
 void main() { vec3 V = cameraPosition - vW; float d = length( V ); V /= d; float t = uTime;
  vec2 n = nn( vW.xz / 19. + t * vec2( .013, .021 ) ) * .55 + nn( vW.zx / 47. - t * vec2( .011, .007 ) ) * .6 + nn( vW.xz / 7. + t * vec2( -.05, .03 ) ) * .45 * smoothstep( 260., 20., d ) + nn( vW.xz / 210. + t * .003 ) * .5;
  float sp = mix( .34, .12, smoothstep( 80., 1800., d ) ); vec3 N = normalize( vec3( n.x * sp, 1., n.y * sp ) ); vec3 R = reflect( - V, N ); R.y = abs( R.y ) + .015; R = normalize( R );
