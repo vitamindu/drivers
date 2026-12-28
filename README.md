@@ -15,3 +15,7 @@
 
     npx wrangler login
     npm run deploy
+
+`npm run deploy:embed`는 게임 파일을 Worker 안에 담아 올립니다. 정적 파일 업로드가 막힌 환경용이며, 저장된 계정과 기록은 두 방식이 같이 씁니다.
+
+공개 주소: https://drivers.playdrivers.workers.dev

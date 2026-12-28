@@ -76,7 +76,7 @@ export class Versus extends EventTarget {
     if (this.room !== room) return
     const others = room.peers().filter(p => !p.me).map(p => fin(p.presence.j, 0, 1e9, 0))
     this.mine.j = others.length ? Math.max(...others) + 1 : 1
-    this.#push({ ...this.mine, c: this.cfg })
+    this.#push({ ...this.mine, c: this.cfg, q: Math.round(now()) })
     this.#sync = setInterval(() => this.#tick(), 700)
     this.#peers()
     if (this.players.length > MAX_PLAYERS && this.players.findIndex(p => p.me) >= MAX_PLAYERS) { await this.leave(); throw Object.assign(new Error('full'), { code: 'full' }) }
@@ -145,11 +145,13 @@ export class Versus extends EventTarget {
       if (c) this.cfg = { laps: Math.round(fin(c.laps, 1, 5, 2)) }
       const go = cleanGo(host.raw.go)
       if (go && go.id !== this.go?.id) {
-        const first = !this.go && !this.best
-        this.go = go
-        const me = self?.id
-        // A start that is already well under way belongs to a race we were not part of.
-        if (!first && me && go.order.includes(me)) this.#begin(go, this.best?.off || 0)
+        const mine = !!self && go.order.includes(self.id)
+        // Wait for the clock before acting on a start; it arrives within a second or two of joining.
+        if (!mine || this.best) {
+          this.go = go
+          // One that is well under way is a race this page left earlier.
+          if (mine && t + this.best.off - go.at < 4000) this.#begin(go, this.best.off)
+        }
       }
     }
     if (this.race) for (const id of this.race.ids) {

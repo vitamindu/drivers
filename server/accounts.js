@@ -20,14 +20,18 @@ export class Accounts extends DurableObject {
     this.sql = ctx.storage.sql
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, created INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0, save TEXT);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, uid TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS board (uid TEXT PRIMARY KEY, nickname TEXT NOT NULL, lap INTEGER, r1 INTEGER, r2 INTEGER, r3 INTEGER, r4 INTEGER, r5 INTEGER);`)
-    this.tries = new Map()
   }
   #one(q, ...a) { return this.sql.exec(q, ...a).toArray()[0] }
 
-  /** At most `max` counted events per key in 10 minutes. */
-  #blocked(key, max) { const t = this.tries.get(key); if (t && t.until < Date.now()) { this.tries.delete(key); return false } return !!t && t.n >= max }
-  #count(key) { if (this.tries.size > 5000) this.tries.clear(); const t = this.tries.get(key) || { n: 0, until: Date.now() + 6e5 }; t.n++; this.tries.set(key, t) }
+  /** At most `max` counted events per key in 10 minutes. Stored, because this object is unloaded when idle. */
+  #blocked(key, max) { return (this.#one('SELECT n FROM tries WHERE k = ? AND until > ?', key, Date.now())?.n || 0) >= max }
+  #count(key) {
+    const t = Date.now()
+    this.sql.exec('DELETE FROM tries WHERE until <= ?', t)
+    this.sql.exec('INSERT INTO tries VALUES (?, 1, ?) ON CONFLICT (k) DO UPDATE SET n = n + 1', key, t + 6e5)
+  }
 
   async fetch(req) {
     const url = new URL(req.url), route = req.method + ' ' + url.pathname.slice(5), ip = req.headers.get('CF-Connecting-IP') || 'local'
@@ -54,7 +58,7 @@ CREATE TABLE IF NOT EXISTS board (uid TEXT PRIMARY KEY, nickname TEXT NOT NULL, 
         this.sql.exec('INSERT INTO users (id, name, salt, hash, created) VALUES (?, ?, ?, ?, ?)', uid, name, salt, hash, Date.now())
       } else {
         const pair = `pw:${name}:${ip}`
-        if (this.#blocked(pair, 10) || this.#blocked('ip:' + ip, 200) || this.#blocked('nm:' + name, 100)) return json({ error: 'slow_down' }, 429)
+        if (this.#blocked(pair, 10) || this.#blocked('ip:' + ip, 200) || this.#blocked('nm:' + name, 30)) return json({ error: 'slow_down' }, 429)
         const u = this.#one('SELECT id, salt, hash FROM users WHERE name = ?', name)
         const hash = await derive(pw, u?.salt || '00'.repeat(16)) // same work either way
         if (!u || !equal(hash, u.hash)) { for (const k of [pair, 'ip:' + ip, 'nm:' + name]) this.#count(k); return json({ error: 'wrong' }, 401) }

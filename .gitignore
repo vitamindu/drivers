@@ -4,3 +4,4 @@ blender/out
 __pycache__
 .wrangler
 .dev.vars
+.embed

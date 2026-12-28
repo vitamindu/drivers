@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "server": "wrangler dev --port 8787",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "vite build && wrangler deploy",
+    "deploy:embed": "vite build && node scripts/embed.mjs && wrangler deploy -c .embed/wrangler.json"
   },
   "dependencies": {
     "three": "0.187.0"
