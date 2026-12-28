@@ -3,7 +3,7 @@ import * as store from './store.js'
 import { Auth } from './auth.js'
 import { Hud } from './hud.js'
 import { Input } from './input.js'
-import { settings as prefs, loadSettings, audioLevels, isTouch } from './settings.js'
+import { settings as prefs, loadSettings, audioLevels, isTouch, rollWeather, WEATHER_NAMES } from './settings.js'
 import { applyResult, paintOf } from './profile.js'
 import { dialog, dialogOpen } from './overlay.js'
 import { title, nickname } from './screens/title.js'
@@ -12,9 +12,11 @@ import { garage } from './screens/garage.js'
 import { setup } from './screens/setup.js'
 import { records } from './screens/records.js'
 import { settings } from './screens/settings.js'
+import { versus, party } from './screens/versus.js'
 import { pause, results } from './screens/race.js'
+import { Versus } from './versus.js'
 
-const SCREENS = { title, nickname, hub, garage, setup, records, settings, pause, results }
+const SCREENS = { title, nickname, hub, garage, setup, records, settings, pause, results, versus, party }
 
 export class App {
   racing = false      // a race exists (running, paused or just finished)
@@ -37,6 +39,11 @@ export class App {
     root.append(this.hud.el, this.input.el, this.view, this.rotate)
     this.input.el.hidden = true
 
+    this.versus = new Versus()
+    this.versus.addEventListener('change', () => { if (this.name === 'versus' || this.name === 'party' || this.name === 'results') this.current?.update?.() })
+    this.versus.addEventListener('race', e => this.#versusRace(e.detail))
+    this.versus.connect()
+    engine.on('left', e => { if (this.racing) this.hud.banner(`${e.name}님이 나갔습니다`) })
     this.auth.addEventListener('change', () => this.current?.update?.())
     engine.on('lap', e => this.hud.lap(e))
     engine.on('drift', e => this.hud.driftEnd(e.score))
@@ -110,13 +117,23 @@ export class App {
   startRace() {
     const p = this.auth.profile, r = prefs.race
     this.cfg = { ...r, opponents: r.mode === 'race' ? r.opponents : 0 }
+    this.cfg.weather = rollWeather(r.weather)
     this.engine.startRace({
       ...this.cfg, paint: paintOf(p), upgrades: { ...p.upgrades },
       assist: { autoAccel: prefs.autoAccel, steering: prefs.assist / 100 },
     })
     this.#go()
   }
-  restart() { this.engine.restart(); if (this.paused) this.engine.resume(); this.#go() }
+  paint() { return paintOf(this.auth.profile) }
+  versusStart() { this.versus.start(rollWeather(prefs.race.weather)) }
+  /** Everyone gets this at the same moment; whatever menu is open gives way to the race. */
+  #versusRace({ laps, weather, net }) {
+    document.querySelectorAll('dialog[open]').forEach(d => d.close())
+    this.cfg = { mode: 'race', laps, weather, net: true, opponents: net.players.length - 1, difficulty: prefs.race.difficulty }
+    this.engine.startRace({ ...this.cfg, net, paint: this.paint(), assist: { autoAccel: prefs.autoAccel, steering: prefs.assist / 100 } })
+    this.#go()
+  }
+  restart() { if (this.cfg.net) return; this.engine.restart(); if (this.paused) this.engine.resume(); this.#go() }
   #go() {
     clearTimeout(this.finishTimer)
     this.racing = true
@@ -124,6 +141,7 @@ export class App {
     this.#clear()
     this.hud.begin(this.engine, this.cfg)
     this.hud.el.hidden = false
+    if (this.cfg.weather !== 'clear') this.hud.banner(`날씨 ${WEATHER_NAMES[this.cfg.weather]}`, 3200)
     this.#controls(true)
     if (this.#portrait) this.pause()
   }
@@ -158,15 +176,23 @@ export class App {
     if (!this.racing || this.raceOver) return
     this.raceOver = true
     this.#controls(false)
-    const outcome = applyResult(this.auth.profile, this.auth.counter, result, this.cfg)
-    this.auth.save()
+    let outcome = null
+    const settle = () => { outcome = applyResult(this.auth.profile, this.auth.counter, result, this.cfg); this.auth.save() }
+    if (!this.cfg.net) settle()
     this.hud.banner('결승선 통과', 2000)
     this.finishTimer = setTimeout(() => {
       this.hud.el.hidden = true
+      if (this.cfg.net) { this.#standing(result); settle() } // the others' times have arrived by now
       this.show('results', { result, outcome, cfg: this.cfg })
     }, 2000)
   }
+  #standing(result) {
+    result.results = this.engine.standing()
+    result.position = result.results.findIndex(x => x.player) + 1
+  }
+  standing(result) { if (this.racing && this.cfg.net) this.#standing(result) }
   quitRace(to = 'hub') {
+    if (this.cfg?.net) { this.versus.endRace(); to = this.versus.room ? 'party' : 'versus' }
     clearTimeout(this.finishTimer)
     this.racing = this.paused = false
     this.hud.el.hidden = true

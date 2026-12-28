@@ -32,9 +32,9 @@ if 'village' in ONLY:
     def pane(x, y, w, h, lit, a=False):
         m = glass
         if lit: m = mat(f'lit{len(LIT)}', (.30, .22, .13), rough=1); LIT.append((m, lit))
-        (poly(arch(x, y, w, h), .012, .022, m) if a else box(x, y+h/2, w, h, .012, .022, m))
-        box(x, y+h/2, .045, h, .022, .05, frame); [box(x, y+h*k, w, .035, .022, .045, frame) for k in ((.36, .68) if h > 1.2 else (.5,))]
-        if not lit or r.random() < .6: box(x-w*.33, y+h*.46, w*.30, h*.86, .021, .024, curt); box(x+w*.34, y+h*.46, w*.28, h*.86, .021, .024, curt)
+        (poly(arch(x, y, w, h), .012, .060, m) if a else box(x, y+h/2, w, h, .012, .060, m))
+        box(x, y+h/2, .045, h, .060, .078, frame); [box(x, y+h*k, w, .035, .060, .075, frame) for k in ((.36, .68) if h > 1.2 else (.5,))]
+        if not lit or r.random() < .6: box(x-w*.33, y+h*.46, w*.30, h*.86, .055, .062, curt); box(x+w*.34, y+h*.46, w*.28, h*.86, .055, .062, curt)
     def shutter(x, y, w, h, c):
         m = SHC[c]; box(x, y+h/2, w, h, .0, .03, m); [box(x+q*(w/2-.03), y+h/2, .06, h, .03, .065, m) for q in (-1, 1)]; [box(x, y+k, w, .06, .03, .065, m) for k in (.03, h/2, h-.03)]
         for k in np.arange(.09, h-.06, .062): box(x, y+k, w-.1, .034, .03, .052, m)
@@ -87,7 +87,8 @@ if 'stone' in ONLY:                                       # 3 x 3 m rubble mason
     rend(s, 'stone', 0, 0, 3, 3, 512, 64)
 if 'rockt' in ONLY:                                       # limestone, displaced plane, made seamless by cross-fading
     s = setup(); bpy.ops.mesh.primitive_grid_add(x_subdivisions=500, y_subdivisions=500, size=6, location=(1.5, 1.5, 0)); o = bpy.context.object
-    m = nmat('r', (.20, .175, .145), (.46, .42, .355), 2.2, 12, .9, (.32, .66)); o.data.materials.append(m)
+    m = nmat('r', (.17, .145, .118), (.50, .45, .375), 3.2, 14, .15, (.34, .66), .35)
+    nt = m.node_tree; v = nt.nodes.new('ShaderNodeTexVoronoi'); v.feature = 'DISTANCE_TO_EDGE'; v.inputs['Scale'].default_value = 1.7; mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, 2.3, 1); g = nt.nodes.new('ShaderNodeNewGeometry'); wn = nt.nodes.new('ShaderNodeTexNoise'); wn.inputs['Scale'].default_value = 2.5; wn.inputs['Detail'].default_value = 6; ad = nt.nodes.new('ShaderNodeMixRGB'); ad.blend_type = 'ADD'; ad.inputs[0].default_value = .55; nt.links.new(g.outputs['Position'], wn.inputs['Vector']); nt.links.new(g.outputs['Position'], ad.inputs[1]); nt.links.new(wn.outputs[1], ad.inputs[2]); nt.links.new(ad.outputs[0], mp.inputs[0]); nt.links.new(mp.outputs[0], v.inputs['Vector']); cr = nt.nodes.new('ShaderNodeMapRange'); cr.inputs[2].default_value = .055; cr.inputs[3].default_value = .32; nt.links.new(v.outputs[0], cr.inputs[0]); mu = nt.nodes.new('ShaderNodeMixRGB'); mu.blend_type = 'MULTIPLY'; mu.inputs[0].default_value = 1; p = nt.nodes['Principled BSDF']; nt.links.new(p.inputs['Base Color'].links[0].from_socket, mu.inputs[1]); nt.links.new(cr.outputs[0], mu.inputs[2]); nt.links.new(mu.outputs[0], p.inputs['Base Color']); b2 = nt.nodes.new('ShaderNodeBump'); b2.inputs['Distance'].default_value = .12; nt.links.new(cr.outputs[0], b2.inputs['Height']); nt.links.new(p.inputs['Normal'].links[0].from_socket, b2.inputs['Normal']); nt.links.new(b2.outputs[0], p.inputs['Normal']); o.data.materials.append(m)
     for sc, st, ty in ((.9, .35, 'VORONOI'), (.35, .14, 'VORONOI'), (.25, .10, 'CLOUDS')):
         t = bpy.data.textures.new('t', ty); t.noise_scale = sc; d = o.modifiers.new('d', 'DISPLACE'); d.texture = t; d.strength = st; d.texture_coords = 'GLOBAL'
     rend(s, 'rockt', -.75, -.75, 4.5, 4.5, 768, 64); from PIL import Image

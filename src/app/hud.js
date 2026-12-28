@@ -43,7 +43,7 @@ export class Hud {
     this.engine = engine
     this.cfg = cfg
     this.#last = {}
-    this.el.classList.toggle('solo', cfg.mode === 'timeattack' || !cfg.opponents)
+    this.el.classList.toggle('solo', !cfg.net && (cfg.mode === 'timeattack' || !cfg.opponents))
     this.el.classList.remove('live')
     for (const k of ['count', 'banner', 'drift', 'wrong']) this.t[k].classList.remove('show')
     clearTimeout(this.driftT); clearTimeout(this.bannerT)
@@ -138,7 +138,7 @@ export class Hud {
     this.#flag('nitro', !!s.nitroActive, 'on')
     this.#flag('bar', !!s.nitroFull && !s.nitroActive, 'full')
     this.#flag('bar', !!s.overdrive, 'over')
-    this.#text('tag', s.overdrive ? '오버부스트' : s.nitroActive ? '부스터' : s.boost > 0 ? '드리프트 부스트' : s.nitroFull ? '최대 충전' : s.draft > .3 ? '슬립스트림 충전 중' : s.drifting ? '드리프트 충전 중' : '')
+    this.#text('tag', s.overdrive ? '오버부스트' : s.nitroActive ? '부스터' : s.boost > 0 ? '드리프트 부스트' : s.nitroFull ? '최대 충전' : s.drifting ? '드리프트 충전 중' : s.draft > .3 ? '슬립스트림 충전 중' : '')
     this.onNitro?.(nitro, !!s.nitroFull)
     if (s.drifting) {
       const lv = s.driftLevel || 0, part = Math.round((lv >= 3 ? 1 : s.driftCharge || 0) * 40) / 40

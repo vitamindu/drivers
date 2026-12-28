@@ -80,8 +80,8 @@ def cypress(seed, W, H):
     s = Plant(seed); r = s.r; n = 15000; t = r.random(n)**.85; ph = r.uniform(0, 2*np.pi, n); bend = r.uniform(-.25, .25)
     prof = lambda t: np.clip(np.minimum((t+.03)/.30, 1)**.55*(1-t**1.7)**.9, 0, 1); s.tube([(0, 0, 0), (0, 0, H*.3), (bend, 0, H*.9)], [.17, .13, .03], (.20, .14, .10))
     S0 = np.c_[np.cos(ph), np.sin(ph), t*H*.62]; lump = noise3(S0*[1, 1, 1], .33, seed)*.17+noise3(S0, .9, seed+5)*.11; q = r.random(n)**.35; R = W*.43*prof(t)*(1+lump)*q
-    p = np.c_[R*np.cos(ph)+bend*t**2, R*np.sin(ph), .25+t*(H-.95)]; out = np.c_[np.cos(ph), np.sin(ph), 0*t]; nn = 11; Q = np.repeat(p, nn, 0); sp = Q+r.normal(0, .06, Q.shape); ax = unit(out*.42+[0, 0, 1]); D = unit(np.repeat(ax, nn, 0)+r.normal(0, .26, Q.shape)); O_ = np.repeat(out, nn, 0)
-    deep = np.repeat(q, nn)[:, None]; col = np.repeat(tint(r, (.040, .075, .026), n, .22, .08), nn, 0)*(.7+.45*deep)*r.uniform(.8, 1.2, (len(Q), 1)); s.leaves(sp, D, O_+r.normal(0, .5, Q.shape), r.uniform(.20, .46, len(Q)), r.uniform(.035, .06, len(Q)), unit(O_+D*.35+unit(np.repeat(np.c_[np.cos(ph*1), np.sin(ph), np.cos(t*40+ph)*.6], nn, 0))*.4), col); return s
+    p = np.c_[R*np.cos(ph)+bend*t**2, R*np.sin(ph), .25+t*(H-.95)]; out = np.c_[np.cos(ph), np.sin(ph), 0*t]; nn = 11; Q = np.repeat(p, nn, 0); sp = Q+r.normal(0, .06, Q.shape); ax = unit(out*.20+[0, 0, 1]); D = unit(np.repeat(ax, nn, 0)+r.normal(0, .17, Q.shape)); O_ = np.repeat(out, nn, 0)
+    deep = np.repeat(q, nn)[:, None]; col = np.repeat(tint(r, (.040, .075, .026), n, .22, .08), nn, 0)*(.7+.45*deep)*r.uniform(.8, 1.2, (len(Q), 1)); s.leaves(sp, D, O_+r.normal(0, .5, Q.shape), r.uniform(.16, .34, len(Q))*np.repeat(.45+.55*np.clip((1-t)/.25, 0, 1), nn), r.uniform(.03, .05, len(Q)), unit(O_+D*.35+unit(np.repeat(np.c_[np.cos(ph*1), np.sin(ph), 1.5*noise3(S0, .5, seed+8)], nn, 0))*.4), col); return s
 def broad(seed, W, H, olive=False):
     s = Plant(seed); r = s.r; hb = H*(.17 if olive else .20); nl = 9 if olive else 12; R = W*.46
     lean = r.uniform(-.35, .35, 2); root = [np.array([lean[0]*t*t+.10*math.sin(t*6+seed)*olive, lean[1]*t*t, t*hb]) for t in np.linspace(0, 1, 7)]

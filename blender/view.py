@@ -71,7 +71,7 @@ w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; nt = w.node_tree;
 nt.links.new(k.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = float(O('EXP', .28)); s.view_settings.view_transform = 'AgX'
 sea = mat('Sea', (.01,.035,.05), rough=.12); nt = sea.node_tree; ns = nt.nodes.new('ShaderNodeTexNoise'); g = nt.nodes.new('ShaderNodeNewGeometry'); nt.links.new(g.outputs['Position'], ns.inputs['Vector']); ns.inputs['Scale'].default_value = .4; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .5; nt.links.new(ns.outputs[0], bp.inputs['Height']); nt.links.new(bp.outputs[0], nt.nodes['Principled BSDF'].inputs['Normal'])
 mesh_obj('Sea', [(-2e4,-2e4,0),(2e4,-2e4,0),(2e4,2e4,0),(-2e4,2e4,0)], [(0,1,2,3)], [sea])
-s.cycles.max_bounces = 3; s.cycles.use_adaptive_sampling = True; s.render.use_persistent_data = True; bpy.context.preferences.edit.use_global_undo = False
+s.cycles.max_bounces = 3; s.cycles.transparent_max_bounces = 24; s.cycles.use_adaptive_sampling = True; s.render.use_persistent_data = True; bpy.context.preferences.edit.use_global_undo = False
 res = tuple(int(v) for v in O('RES', '960x540').split('x'))
 import re
 for n, (v, a, b) in enumerate(cams):

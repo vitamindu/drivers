@@ -30,3 +30,6 @@ engine.on(event, cb) // 'countdown'(n) 'lap'({lap,ms,best}) 'hit'(0..1) 'nitro'(
 
 Drift / booster additions — `engine.hud`: `driftLevel` 0..3, `driftCharge` 0..1 towards the next stage, `driftMult`, `boost` 0..1 (drift exit boost left), `nitroFull`, `overdrive`, `draft` 0..1 (slipstream).
 Events: `driftlevel`({level}), `boost`({kind:'nitro'|'over'|'drift', level}).
+
+Weather: `startRace({weather: 'clear'|'cloud'|'rain'})`. Rain cuts grip by 10% and braking by 14% for everyone.
+Online: `startRace({net})` with `net = {players:[{id,name,paint,me}] in grid order, elapsed() seconds since the shared intro start, state(id) -> {s,f,gone}, send(report), finish(ms)}`. `pause`/`restart` do nothing. `standing()` returns the live order; event `left`({name}).

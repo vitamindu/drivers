@@ -156,6 +156,10 @@ lamps = []
 for i in range(u0+3, u1-2, 6):
     for sg in (1, -1):
         c = at(i, sg*4.6, 6.42); o = box('TLamp', c, tri(T[i]), LN[i], 1.3, .16, c[2]-.05, c[2]+.05, M['Lamp'])
+keepout = []
+import landmarks
+def lm_add(name, V, F, m, col, uv, smooth): return grid_obj(name, V, F, m, col, uv, smooth)
+landmarks.build(lm_add, M, TZ, keepout)
 tris = sum(len(o.data.polygons)*(1 if o.data.polygons[0].loop_total == 3 else 2) for o in ALL); print('objects', len(ALL), 'tris', tris)
 # merge by (name, along-track block) to limit draw calls
 from collections import defaultdict
@@ -163,25 +167,37 @@ grp = defaultdict(list)
 for o in ALL:
     n = o.name.split('.')[0]
     if n[:2] in ('T_', 'F_') or n in ('Road',): continue
+    if n.split('_')[0] in ('Village', 'Harbour'): grp[(o.data.materials[0].name, n.split('_')[0])].append(o); continue
     v = np.mean([tuple(x.co) for x in list(o.data.vertices)[:: max(1, len(o.data.vertices)//8)]], 0); i = tree.query(v[:2])[1]; grp[(o.data.materials[0].name, i//220)].append(o)
 KEEP = [o for o in ALL if o.name[:2] in ('T_', 'F_') or o.name.startswith('Road')]
 for (m, b), os_ in grp.items(): KEEP.append(join(os_, f"{m}_{b}") if len(os_) > 1 else os_[0])
-print('draws', len(KEEP)); export(os.path.join(RAW, 'world.glb'), KEEP)
+print('draws', len(KEEP)); bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in KEEP]
+for im in bpy.data.images: im.file_format = 'WEBP'
+bpy.ops.export_scene.gltf(filepath=os.path.join(RAW, 'world.glb'), use_selection=True, export_apply=True, export_yup=True, export_tangents=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format='WEBP', export_image_quality=82)
+json.dump(dict(keepout=[[float(v) for v in k] for k in keepout], info=landmarks.INFO), open(os.path.join(RAW, 'landmarks.json'), 'w'), default=float); np.savez(os.path.join(RAW, 'terrain.npz'), pts=pts, z=zs)
 
 # ------------------------------------------------------------------ scatter
-cnt = {'pine': 1700, 'cypress': 520, 'oak': 1500, 'palm': 150, 'bush': 5200, 'grass': 15000, 'rock': 1500}; KIND = list(cnt); SC = []
+KO = np.array(keepout); kot = cKDTree(KO[:, :2]); cnt = {'pine': 1900, 'cypress': 560, 'oak': 1500, 'palm': 190, 'bush': 5600, 'grass': 15000}; KIND = list(cnt); SC = []
 GX, GY = np.meshgrid(gx, gy, indexing='ij'); slope = np.hypot(*np.gradient(H, CELL)); dens = fbm(GX, GY, 1/130, 4, 71); SV = sunvis(GX, GY, H)
 for k, n in cnt.items():
     got = 0; tries = 0; near = {'grass': 26, 'bush': 85, 'palm': 24}.get(k, 330)
     while got < n and tries < 60:
-        tries += 1; i = rng.integers(0, N, 9000); lo = {'grass': 9.7, 'bush': 11.5, 'rock': 12.5, 'palm': 12.5, 'cypress': 14}.get(k, 17); lat = (lo+(near-lo)*rng.random(9000)**(1.7 if k != 'palm' else 3))*rng.choice([-1, 1], 9000)
+        tries += 1; i = rng.integers(0, N, 9000); lo = {'grass': 9.7, 'bush': 11.5, 'palm': 12.5, 'cypress': 14}.get(k, 17); lat = (lo+(near-lo)*rng.random(9000)**(1.7 if k != 'palm' else 3))*rng.choice([-1, 1], 9000)
         x, y = P[i, 0]+LN[i, 0]*lat, P[i, 1]+LN[i, 1]*lat; d, j = tree.query(np.stack([x, y], 1)); z = TZ(x, y); sl = smp(slope, x, y); dn = smp(dens, x, y); r = rng.random(9000)
         ok = (d > lo-.1) & (z > 2.2) & (x > x0+10) & (x < x1-10) & (y > y0+10) & (y < y1-10) & ~(TUN[j] & (d < 26)) & ~(BRI[j] & (d < 14))
-        zt = z-P[j, 2]
-        ok &= {'pine': (sl < .75) & (dn > -.05) & (r < .8), 'cypress': (sl < .5) & (dn < .12), 'oak': (sl < .7) & (dn > -.12), 'palm': (sl < .45) & (P[j, 1] < -200), 'bush': sl < .95, 'grass': sl < .85, 'rock': (sl > .45) | (r < .06)}[k]
+        la_ = latof(x, y, j); kd = kot.query_ball_point(np.stack([x, y], 1), 24); ok &= np.array([not any(math.hypot(x[a]-KO[b, 0], y[a]-KO[b, 1]) < KO[b, 2]+(1 if k in ('grass', 'bush') else 2.5) for b in kd[a]) for a in range(len(x))])
+        cst = (j < br[0]) | (j > N-75); sea = cst & (la_ < 0); vill = (j > br[1]) & (j < 1020); wst = j > 1690          # zones: coast, cape village, western descent
+        if k in ('pine', 'oak'): ok &= ~sea & ~(cst & (d < 24)) & ~((j > br[1]) & (j < 680) & (la_ < 0))            # keep the sea view open
+        if k == 'cypress': ok &= ~sea | (r < .06)
+        if k == 'bush': ok &= ~sea | (r < .55)
+        ok &= {'pine': (sl < .75) & (dn > -.05) & (r < .8), 'cypress': (sl < .6) & ((dn < -.02) | vill), 'oak': (sl < .7) & (dn > -.12), 'palm': (sl < .6) & (P[j, 1] < -200) & ~sea, 'bush': sl < .95, 'grass': sl < .85}[k]
         w = np.where(ok)[0][:max(0, n-got)]
         for q_ in w: SC.append((KIND.index(k), x[q_], z[q_], -y[q_], rng.random(), rng.random(), float(sunvis(x[q_:q_+1], y[q_:q_+1], z[q_:q_+1]+2)[0]) if k != 'grass' else float(smp(SV, x[q_:q_+1], y[q_:q_+1])[0])))
         got += len(w)
+    if k == 'palm':                                      # regular avenue on the sea side + harbour front
+        for a in range(6, br[0]-6, 13):
+            p = P[a]-LN[a]*12.6; got += 1; SC.append((KIND.index(k), p[0], float(TZ(p[0], p[1])[0]), -p[1], rng.random()*.6+.2, rng.random(), float(sunvis(p[0], p[1], p[2]+4)[0])))
+        for x_ in np.linspace(231, 353, 13): y_ = -105+float(((x_-292)/20)**2*.4); zz_ = TZ(x_, y_+0)[0]; SC.append((KIND.index(k), x_, 2.7, -np.interp(x_, *zip(*landmarks.INFO['quay'])), .3, rng.random(), 1.)); got += 1
     print(k, got, flush=True)
 np.array(SC, np.float32).tofile(os.path.join(OUT, 'scatter.bin'))
 r3 = lambda a, n=3: [round(float(v), n) for v in a]

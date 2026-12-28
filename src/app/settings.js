@@ -3,10 +3,16 @@ import * as store from './store.js'
 
 export const isTouch = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0
 
+export const WEATHERS = ['clear', 'cloud', 'rain']
+export const WEATHER_OPTIONS = [['random', '랜덤'], ['clear', '맑음'], ['cloud', '흐림'], ['rain', '비']]
+export const WEATHER_NAMES = { clear: '맑음', cloud: '흐림', rain: '비' }
+/** Random: 55% clear, 20% overcast, 25% rain. */
+export const rollWeather = w => { if (WEATHERS.includes(w)) return w; const r = Math.random(); return r < 0.55 ? 'clear' : r < 0.75 ? 'cloud' : 'rain' }
+
 const DEFAULTS = {
   quality: 'auto', master: 80, engine: 80, sfx: 80,
   scheme: isTouch ? 'buttons' : 'keys', autoAccel: isTouch, sensitivity: 50, assist: 50, size: 100, swap: false,
-  race: { mode: 'race', laps: 3, opponents: 5, difficulty: 0.45 },
+  race: { mode: 'race', laps: 3, opponents: 5, difficulty: 0.45, weather: 'random' },
 }
 const oneOf = (v, list, d) => (list.includes(v) ? v : d)
 const range = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d)
@@ -23,7 +29,7 @@ function clean(s) {
     size: range(s.size, 80, 130, d.size), swap: s.swap === true,
     race: {
       mode: oneOf(r.mode, ['race', 'timeattack'], 'race'), laps: Math.round(range(r.laps, 1, 5, 3)),
-      opponents: Math.round(range(r.opponents, 0, 5, 5)), difficulty: oneOf(r.difficulty, [0.2, 0.45, 0.7, 0.95], 0.45),
+      opponents: Math.round(range(r.opponents, 0, 5, 5)), difficulty: oneOf(r.difficulty, [0.2, 0.45, 0.7, 0.95], 0.45), weather: oneOf(r.weather, ['random', ...WEATHERS], 'random'),
     },
   }
 }

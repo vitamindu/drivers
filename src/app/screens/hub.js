@@ -33,6 +33,7 @@ export function hub(app) {
           btn('차고', () => app.show('garage'), { ic: 'garage' }),
           btn('기록', () => app.show('records'), { ic: 'trophy' }),
           btn('설정', () => app.show('settings'), { ic: 'gear' }),
+          btn('온라인 대전', () => app.show('versus'), { ic: 'versus' }),
           btn('레이스', () => app.show('setup'), { cls: 'primary big', ic: 'play' })))),
     update,
   }

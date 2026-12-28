@@ -7,8 +7,8 @@ from scipy.ndimage import gaussian_filter1d, gaussian_filter, map_coordinates
 OUT = os.path.join(ROOT, 'public', 'assets'); os.makedirs(OUT, exist_ok=True)
 SUN_EL, SUN_AZ = math.radians(9), math.radians(215)
 # ------------------------------------------------------------------ centre line: polygon corners with fillet radius
-CORNERS = [(-930,-322,70), (-30,-322,800), (500,-232,260), (788,-300,60), (772,160,135), (400,45,140), (150,318,150), (-330,345,300), (-625,155,130), (-930,225,100)]
-HEIGHTS = [(-700,-322,12), (-100,-322,12.5), (140,-295,17), (290,-268,20.5), (440,-245,21.5), (640,-262,22), (780,-285,24), (775,0,37), (715,115,43), (470,60,52), (300,150,60), (100,322,64), (-140,331,63), (-330,335,58), (-600,170,43), (-800,195,34), (-930,60,25), (-930,-190,15), (-860,-322,12)]
+CORNERS = [(-925,-322,66), (-30,-322,800), (500,-232,260), (788,-300,60), (772,160,135), (400,45,140), (150,318,150), (-330,345,300), (-625,155,130), (-935,225,100), (-968,-15,420)]
+HEIGHTS = [(-700,-322,12), (-100,-322,12.5), (140,-295,17), (290,-268,20.5), (440,-245,21.5), (640,-262,22), (780,-285,24), (775,0,37), (715,115,43), (470,60,52), (300,150,60), (100,322,64), (-140,331,63), (-330,335,58), (-600,170,43), (-800,195,34), (-950,60,25), (-945,-190,15), (-860,-322,12)]
 START = (-690, -322)
 def _fillet():
     V = np.array(CORNERS, float); n = len(V); out = []
@@ -52,6 +52,7 @@ def natural(x, y):
     rock = fbm(x, y, 1/40, 3, 9)
     h = np.where(d < 0, -14*np.clip(-d/55, 0, 1), 0)
     h = h + 9*sm(0, 22, d)*(1+.5*rock) + sm(30, 620, d)*(26+hills*(185+430*far)) + 6*fbm(x, y, 1/70, 5, 21)*sm(5, 80, d)
+    crag = np.clip(fbm(x, y, 1/105, 4, 121, True, .55), 0, 1); h = h + 30*(crag**2)*sm(60, 190, d)*(.35+.65*sm(-.15, .25, fbm(x, y, 1/260, 2, 131)))      # rocky ribs
     h = h + 135*G2(x, y, -150, 345, 190, 130)             # tunnel mountain
     h = h + (56+9*fbm(x, y, 1/45, 3, 88))*G2(x, y, 585, -78, 92, 98)*sm(4, 60, d)   # village hill on the cape
     h = h + 9*G2(x, y, 838, -352, 36, 40)*sm(0, 14, d)    # lighthouse rock
@@ -66,7 +67,8 @@ def latof(x, y, i): return (x-P[i, 0])*LN[i, 0]+(y-P[i, 1])*LN[i, 1]
 def ground(x, y):
     x = np.asarray(x, float); y = np.asarray(y, float); sh = x.shape; x = x.ravel(); y = y.ravel(); X = np.stack([x, y], 1); h = natural(x, y)
     d, i = opent.query(X, distance_upper_bound=400); ok = np.isfinite(d); i = OI[np.where(ok, i, 0)]
-    la = latof(x, y, i); rz = P[i, 2]+bank[i]*np.clip(la, -9, 9); rough = 1+.45*fbm(x, y, 1/28, 4, 33); ledge = fbm(x, y, 1/17, 3, 63)
+    la = latof(x, y, i); d0 = d; pad = (la > 0) & ((i > N-22) | (i < 58)); d = np.where(pad, np.maximum(0, d-21.5), d)     # flat paddock left of the start line
+    rz = P[i, 2]+bank[i]*np.clip(la, -9, 9); rough = 1+.45*fbm(x, y, 1/28, 4, 33); ledge = fbm(x, y, 1/17, 3, 63)
     up = rz-.38+np.maximum(0, d-11.5)*.95*rough+np.maximum(0, d-32)*1.1+np.clip((d-15)/10, 0, 1)*3.2*ledge; dn = rz-.38-np.maximum(0, d-11)*.62*rough
     h = np.where(ok, np.clip(h, dn, np.maximum(up, dn)), h)
     d2, j = tree.query(X, distance_upper_bound=60); ok2 = np.isfinite(d2); j = np.where(ok2, j, 0); along = np.minimum(j-tu[0], tu[1]-j)*DS

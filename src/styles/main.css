@@ -109,7 +109,7 @@ h3 { font-size: 15px; font-weight: 600; color: var(--dim) }
 .ups p { color: var(--dim); font-size: 15px }
 .pips { display: flex; gap: 4px; margin: 12px 0 14px } .pips i { flex: 1; height: 6px; background: #30383d } .pips .on { background: var(--hot) }
 .buy { width: 100%; background: var(--ink); color: #101417 } .buy:hover { background: #fff } .buy:disabled { background: #1c2226; color: var(--ink); opacity: 1 } .buy small { color: #ff9d80 }
-.course { display: flex; align-items: flex-end; gap: 28px } .course h1 { font-size: clamp(44px, 6.2vw, 92px); white-space: nowrap } .track { width: clamp(120px, 24vh, 210px); flex: none; overflow: visible }
+.course { display: flex; align-items: flex-end; gap: 28px } .course h1 { font-size: clamp(40px, 4.6vw, 84px); white-space: nowrap } .track { width: clamp(120px, 24vh, 210px); flex: none; overflow: visible }
 .track polygon { fill: none; stroke-linejoin: round } .track .road { stroke: #0b0e10cc } .track .line { stroke: #fff }
 
 /* ---- full sheets */
@@ -174,3 +174,11 @@ claude-share { --claude-color: #f4efe8; --claude-background: transparent; --clau
   .results { grid-template-columns: minmax(0, 1fr); align-items: start; background: #0b0e10e6; gap: 24px } .place b { font-size: 150px } .btns { flex-wrap: wrap }
 }
 @media (prefers-reduced-motion: reduce) { .screen, .panel, .dlg, .toast, .choice.wait svg { animation: none } #scene { transition: none } }
+
+/* online races */
+.rooms { display: grid; gap: 8px; margin: 14px 0 } .rooms .empty { color: var(--dim) }
+.room { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 0 18px; background: #1c2226; border-radius: 2px; text-align: left; width: 100% } .room:not(:disabled):hover { background: #2a3237 } .room:disabled { opacity: .5 }
+.room b { flex: 1; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .room i { font: 700 24px/1 var(--num) }
+.party { list-style: none; padding: 0; margin: 14px 0 } .party li { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 0 14px; border-bottom: 1px solid #ffffff14 } .party .me { background: var(--ink); color: #101417 }
+.party i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px #0004, 0 0 0 1px #fff3 } .party span { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .party b { font-size: 15px }
+.party-f { display: contents }

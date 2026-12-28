@@ -2,7 +2,8 @@
 Outputs: sky.jpg/webp (upper hemisphere, sqrt encoded, for the backdrop) and env.bin (small RGBE map for image based light)."""
 from common import *
 W = int(os.environ.get('W', 4096)); SPP = int(os.environ.get('SPP', 40))
-SUN_EL, SUN_AZ = 6.8, 215.0        # degrees; azimuth measured from +X towards +Y (see track.py: sea is to the south-west)
+STORM = os.environ.get('STORM') == '1'; NAME = 'sky_storm' if STORM else 'sky'
+SUN_EL, SUN_AZ = (32. if STORM else 6.8), 215.0        # degrees; azimuth measured from +X towards +Y (see track.py: sea is to the south-west)
 reset(); s = bpy.context.scene
 w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; nt = w.node_tree
 sky = nt.nodes.new('ShaderNodeTexSky'); sky.sky_type = 'MULTIPLE_SCATTERING'; sky.sun_elevation = math.radians(SUN_EL)
@@ -32,8 +33,8 @@ def slab(name, z0, z1, scale, thr, dens, seed, stretch=1., R=170):
     d = M('MULTIPLY', M('MINIMUM', M('MAXIMUM', M('MULTIPLY', v, 9.), 0.), 1.), dens)
     vs = N('ShaderNodeVolumeScatter'); vs.inputs['Anisotropy'].default_value = .55; vs.inputs['Color'].default_value = (1, 1, 1, 1); L(d, vs.inputs['Density'])
     L(vs.outputs[0], t.nodes['Material Output'].inputs['Volume']); o.data.materials.append(m); return o
-slab('cumulus', 12, 24, .06, .625, .5, 9.3)
-slab('cirrus', 62, 64, .045, .62, .10, 41., 3.2, 400)
+if STORM: slab('stratus', 11, 17, .075, .47, .75, 23.7, 1.7); slab('veil', 24, 27, .02, .30, .16, 5., 1., 260)
+else: slab('cumulus', 12, 24, .06, .625, .5, 9.3); slab('cirrus', 62, 64, .045, .62, .10, 41., 3.2, 400)
 
 c = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', c); s.collection.objects.link(o); s.camera = o
 o.location = (0, 0, .2); o.rotation_euler = (math.pi/2, 0, -math.pi/2)        # image centre looks along +X
@@ -43,7 +44,7 @@ s.cycles.sample_clamp_indirect = 20
 s.render.resolution_x, s.render.resolution_y = W, W//2
 s.render.use_border = True; s.render.use_crop_to_border = True; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = 0, 1, .5, 1
 s.view_settings.view_transform = 'Raw'; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '32'
-s.render.filepath = RAW+'/sky.exr'; bpy.ops.render.render(write_still=True)
-im = bpy.data.images.load(RAW+'/sky.exr'); a = np.empty(im.size[0]*im.size[1]*im.channels, np.float32); im.pixels.foreach_get(a)
+s.render.filepath = RAW+f'/{NAME}.exr'; bpy.ops.render.render(write_still=True)
+im = bpy.data.images.load(RAW+f'/{NAME}.exr'); a = np.empty(im.size[0]*im.size[1]*im.channels, np.float32); im.pixels.foreach_get(a)
 a = a.reshape(im.size[1], im.size[0], im.channels)[::-1, :, :3]
-np.save(RAW+'/sky.npy', a.astype(np.float32)); print('sky', a.shape, a.mean((0, 1)), a.max())
+np.save(RAW+f'/{NAME}.npy', a.astype(np.float32)); print('sky', a.shape, a.mean((0, 1)), a.max())

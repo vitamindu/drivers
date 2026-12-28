@@ -1,6 +1,6 @@
 import { h, btn, row, segment } from '../dom.js'
 import { DIFFICULTY, LAPS } from '../profile.js'
-import { settings, saveSettings } from '../settings.js'
+import { settings, saveSettings, WEATHER_OPTIONS } from '../settings.js'
 import { panel, trackArt } from './panel.js'
 
 export function setup(app) {
@@ -23,6 +23,7 @@ export function setup(app) {
       row('모드', segment('모드', [['race', '레이스'], ['timeattack', '타임어택']], cfg.mode, v => set('mode', v))),
       about,
       row('랩', segment('랩 수', LAPS.map(n => [n, n + '랩']), cfg.laps, v => set('laps', v))),
+      row('날씨', segment('날씨', WEATHER_OPTIONS, cfg.weather, v => set('weather', v))),
       rivals),
   ], {
     foot: btn('출발', () => app.startRace(), { cls: 'primary big', ic: 'play' }),

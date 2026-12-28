@@ -4,7 +4,7 @@ import * as THREE from 'three'
 export const U = {                       // uniforms shared by every material
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCarPos: { value: new THREE.Vector3() },
   uTunDir: { value: new THREE.Vector2(1, 0) }, uTunC: { value: new THREE.Vector4(0, 0, 0, 0) },   // tunnel centre x,z at the car, road y, amount 0..1
-  uWet: { value: 0.55 },
+  uWet: { value: 0.55 }, uRain: { value: 0 }, uSunK: { value: 1 }, uHaze: { value: new THREE.Vector3(2.1, 1.25, .62) }, uHead: { value: new THREE.Vector3(1, 0, 0) },   // rain amount, sun strength, haze glow, headlight dir + strength
 }
 const SC = THREE.ShaderChunk
 // Aerial perspective: exponential haze that glows towards the sun, thinner with altitude.
@@ -15,12 +15,12 @@ SC.fog_vertex = `#ifdef USE_FOG
 vFogV = mvPosition.xyz * mat3( viewMatrix );
 #endif`
 SC.fog_pars_fragment = `#ifdef USE_FOG
-uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogV; uniform vec3 uSunDir;
+uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogV; uniform vec3 uSunDir, uHaze;
 vec4 hazeAt( vec3 v ) {
   float d = length( v ); vec3 n = v / max( d, 1e-3 ); float s = max( dot( n, uSunDir ), 0. );
   float h = max( cameraPosition.y, 0. ), k = n.y * .006; float od = d * exp( - h * .006 ) * ( abs( k * d ) < 1e-3 ? 1. : ( 1. - exp( - k * d ) ) / ( k * d ) );
   float f = 1. - exp( - fogDensity * od );
-  return vec4( mix( fogColor, vec3( 2.1, 1.25, .62 ), .75 * pow( s, 5. ) + .15 * s ), f );
+  return vec4( mix( fogColor, uHaze, .75 * pow( s, 5. ) + .15 * s ), f );
 }
 #endif`
 SC.fog_fragment = `#ifdef USE_FOG
@@ -38,7 +38,7 @@ export function patch(m, { key, vpars = '', vert = '', vpos = '', pars = '', col
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vBake; ${baked === 'attr' ? 'attribute vec4 color;' : ''}\n${vpars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vert}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wpX = vec4( transformed, 1. );\n#ifdef USE_INSTANCING\n wpX = instanceMatrix * wpX;\n#endif\n vW = ( modelMatrix * wpX ).xyz; ${baked === 'attr' ? 'vBake = color.rgb;' : baked === 'none' ? 'vBake = vec3( 1. );' : baked}\n${vpos}`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vBake; float gSun = 1., gSky = 1.;\nuniform float uTime, uWet; uniform vec3 uCarPos; uniform vec2 uTunDir; uniform vec4 uTunC;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vBake; float gSun = 1., gSky = 1.;\nuniform float uTime, uWet, uRain, uSunK; uniform vec3 uCarPos, uHead; uniform vec2 uTunDir; uniform vec4 uTunC;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h21( i ), h21( i + vec2( 1, 0 ) ), f.x ), mix( h21( i + vec2( 0, 1 ) ), h21( i + 1. ), f.x ), f.y ); }
 float lampRow( float s, float w ) { float a = abs( fract( s / 12. ) - .5 ) * 12.; return smoothstep( w, 0., a - 1.3 ); }
@@ -96,6 +96,7 @@ vec3 dn = rk * ( vec3( 0., n1.y, n1.x ) * bw.x + vec3( n2.x, n2.y, 0. ) * bw.y )
     key: 'road', uniforms: { tA: { value: T.asphalt_c }, tAn: { value: T.asphalt_n }, tV: { value: T.gravel_c } },
     vpars: 'varying vec2 vR; varying vec3 vT;', vert: 'vR = uv;', vpos: 'vT = normalize( mat3( modelMatrix ) * objectNormal );',
     pars: tri + `uniform sampler2D tA, tAn, tV; varying vec2 vR; varying vec3 vT; float gRg; vec3 gNN; float gPud;
+vec2 ripple( vec2 p, float o ) { vec2 g = floor( p ), f = fract( p ) - .5; float r = h21( g + o ), t = fract( uTime * 1.6 + r * 7. ); vec2 c = f - ( vec2( r, h21( g + 3.7 + o ) ) - .5 ) * .45; float d = length( c ) + 1e-3; return c / d * sin( ( d - t * .32 ) * 55. ) * smoothstep( .07, .0, abs( d - t * .32 ) ) * ( 1. - t ); }
 float line( float x, float c, float w ) { float a = fwidth( x ) * .7; return smoothstep( w + a, w - a, abs( x - c ) ); }`,
     color: `
 float dist = length( vW - cameraPosition ); vec2 ruv = vR / 4.; vec4 nt = texture2D( tAn, ruv ); vec3 a = texture2D( tA, ruv ).rgb; vec3 a2 = texture2D( tA, ruv * .23 + .37 ).rgb; a = mix( a, a2, .35 ) * 1.9;
@@ -108,12 +109,14 @@ float ln = max( line( abs( vR.x ), 7.02, .085 ), max( line( vR.x, 0., .07 ) * st
 float start = step( abs( vR.y - 1.5 ), 1.5 ) * step( abs( vR.x ), 6.9 ); float chk = mod( floor( vR.y / .75 ) + floor( vR.x / .75 ), 2. );
 vec3 c = mix( a, vec3( .62, .60, .55 ), ln ); c = mix( c, mix( vec3( .02 ), vec3( .7 ), chk ), start * wear );
 float dirt = smoothstep( 7.15, 8.2, abs( vR.x ) + ( mac2 - .5 ) * .9 ); c = mix( c, texture2D( tV, vR / 3. ).rgb, dirt );
-gPud = uWet * smoothstep( .50, .72, mac * .55 + mac2 * .45 + wp * .10 ) * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ); float damp = max( gPud, uWet * .35 * ( 1. - dirt ) );
-diffuseColor.rgb = c * mix( 1., .55, damp ); gRg = mix( mix( nt.b, .55, ln * .6 ), .06, gPud ); gRg = mix( gRg, gRg * .72, damp ); gRg = max( gRg, .05 + smoothstep( 30., 260., dist ) * .12 );
-vec3 n = unpackN( nt ); vec3 N0 = normalize( vT ); vec3 B = normalize( cross( N0, vec3( 0., 0., 1. ) ) ), Tn = cross( N0, B ); gNN = normalize( N0 + ( B * n.x + Tn * n.y ) * .75 * ( 1. - gPud ) * ( 1. - smoothstep( 10., 70., dist ) ) );`,
+gPud = uWet * smoothstep( .72 - .4 * uWet, .94 - .4 * uWet, mac * .55 + mac2 * .45 + wp * .10 ) * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ); float damp = max( gPud, ( uWet * .35 + uRain * .5 ) * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ) );
+diffuseColor.rgb = c * mix( 1., .55, damp ); gRg = mix( mix( nt.b, .55, ln * .6 ), .06, gPud ); gRg = mix( gRg, gRg * .72, damp ); gRg = mix( gRg, .24, uRain * .7 * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ) ); gRg = max( gRg, .05 + smoothstep( 30., 260., dist ) * .12 );
+vec3 n = unpackN( nt ); vec3 N0 = normalize( vT ); vec3 B = normalize( cross( N0, vec3( 0., 0., 1. ) ) ), Tn = cross( N0, B ); gNN = normalize( N0 + ( B * n.x + Tn * n.y ) * .42 * ( 1. - gPud ) * ( 1. - uRain * .5 ) * ( 1. - smoothstep( 10., 70., dist ) ) );
+if ( uRain > .01 && dist < 34. ) { vec2 q = ripple( vW.xz * 3.1, 0. ) + ripple( vW.xz * 4.3 + 7., 5. ); gNN = normalize( gNN + vec3( q.x, 0., q.y ) * .30 * uRain * smoothstep( .3, .8, vBake.g ) * ( .35 + .65 * gPud ) * smoothstep( 34., 6., dist ) ); }`,
     rough: 'roughnessFactor = gRg;', normal: 'normal = normalize( ( viewMatrix * vec4( gNN, 0. ) ).xyz );',
     light: TUNNEL_LIGHT('vR.y') + `{ vec3 sN = normalize( mix( normalize( vT ), gNN, .22 ) ); vec3 r = reflect( normalize( vW - cameraPosition ), sN ); float fr = .04 + .96 * pow( 1. - max( dot( normalize( cameraPosition - vW ), gNN ), 0. ), 5. ); float inT = 1. - smoothstep( .1, .8, gSky );
-reflectedLight.indirectSpecular += inT * fr * vec3( 1., .8, .55 ) * lampReflect( vW, r, .28 ) * 5.; }`,
+reflectedLight.indirectSpecular += inT * fr * vec3( 1., .8, .55 ) * lampReflect( vW, r, .28 ) * 5.; }
+if ( uHead.z > .01 ) { vec2 q = vW.xz - uCarPos.xz; float f = dot( q, uHead.xy ), s = abs( dot( q, vec2( - uHead.y, uHead.x ) ) ), w = 1.1 + f * .20; reflectedLight.directDiffuse += material.diffuseColor * vec3( .95, 1., 1.1 ) * uHead.z * 1.5 * smoothstep( 2.6, 9., f ) * smoothstep( 60., 10., f ) * exp( - s * s / ( w * w ) ); }`,
   })
 
   const conc = (k, tint, extra = '') => patch(std({ roughness: .85, color: tint, side: k === 'tun' ? THREE.DoubleSide : THREE.FrontSide }), {
@@ -141,21 +144,21 @@ export function adopt(m, hasColor) {
   return patch(m, { key: 'gen' + (m.map ? 1 : 0) + m.type, baked: hasColor ? 'attr' : 'none', color: '#ifdef USE_MAP\n#endif' })
 }
 
-export function makeWater(T, skyTex) {
+export function makeWater(T, skyU) {
   T.water_n.wrapS = T.water_n.wrapT = THREE.RepeatWrapping
   return new THREE.ShaderMaterial({
     fog: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...U, tN: { value: T.water_n }, tSky: { value: skyTex } },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...U, tN: { value: T.water_n }, tSky: skyU },
     vertexShader: `varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4( position, 1. ); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}`,
-    fragmentShader: `varying vec3 vW; uniform float uTime; uniform sampler2D tN, tSky;\n#include <common>\n#include <fog_pars_fragment>
+    fragmentShader: `varying vec3 vW; uniform float uTime, uSunK; uniform sampler2D tN, tSky;\n#include <common>\n#include <fog_pars_fragment>
 vec2 nn( vec2 p ) { return texture2D( tN, p ).xy * 2. - 1.; }
 vec3 sky( vec3 d ) { float v = asin( clamp( d.y, 0.004, 1. ) ) / 1.5708; vec3 c = textureLod( tSky, vec2( .5 + atan( d.z, d.x ) / 6.28318, v ), 2.5 ).rgb; return min( c * c * 16., vec3( 5. ) ); }
 void main() { vec3 V = cameraPosition - vW; float d = length( V ); V /= d; float t = uTime;
  vec2 n = nn( vW.xz / 19. + t * vec2( .013, .021 ) ) * .55 + nn( vW.zx / 47. - t * vec2( .011, .007 ) ) * .6 + nn( vW.xz / 7. + t * vec2( -.05, .03 ) ) * .45 * smoothstep( 260., 20., d ) + nn( vW.xz / 210. + t * .003 ) * .5;
  float sp = mix( .34, .12, smoothstep( 80., 1800., d ) ); vec3 N = normalize( vec3( n.x * sp, 1., n.y * sp ) ); vec3 R = reflect( - V, N ); R.y = abs( R.y ) + .015; R = normalize( R );
  float F = .02 + .98 * pow( 1. - max( dot( N, V ), 0. ), 5. ); F = min( F, .82 );
- vec3 deep = vec3( .006, .045, .062 ) + vec3( .010, .055, .050 ) * max( dot( N, uSunDir ), 0. ) * 2.; vec3 c = mix( deep, sky( R ), F );
- vec3 H = normalize( V + uSunDir ); float nh = max( dot( N, H ), 0. ); float gl = pow( nh, 900. ) * 26. + pow( nh, 160. ) * 1.1; c += vec3( 1., .66, .36 ) * gl * smoothstep( -.05, .05, uSunDir.y );
+ vec3 deep = vec3( .006, .045, .062 ) + vec3( .010, .055, .050 ) * max( dot( N, uSunDir ), 0. ) * 2. * uSunK; vec3 c = mix( deep, sky( R ), F );
+ vec3 H = normalize( V + uSunDir ); float nh = max( dot( N, H ), 0. ); float gl = pow( nh, 900. ) * 26. + pow( nh, 160. ) * 1.1; c += vec3( 1., .66, .36 ) * gl * uSunK * smoothstep( -.05, .05, uSunDir.y );
  gl_FragColor = vec4( c, 1. );\n#include <fog_fragment>\n}`,
   })
 }
@@ -174,7 +177,7 @@ vFu = iUv.xy + vec2( iDim.w * ( position.x ) + .5, 1. - position.y ) * iUv.zw; v
     vert: place(false) + 'vTint = iTint; vHg = position.y;',
     pars: 'uniform sampler2D tFn; varying vec2 vFu; varying vec3 vRt, vFw; varying float vTint, vHg; float gTr;',
     normal: 'vec4 fn = texture2D( tFn, vFu ); vec3 q = fn.xyz * 2. - 1.; normal = normalize( ( viewMatrix * vec4( vRt * q.x + vec3( 0., 1., 0. ) * q.y + vFw * q.z, 0. ) ).xyz ); gTr = fn.a;',
-    light: `{ float bk = pow( max( dot( normalize( vW - cameraPosition ), uSunDir ), 0. ), 3. ); reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.5, 1.15, .45 ) * gSun * ( .25 + 2.2 * bk ) * gTr; reflectedLight.indirectDiffuse *= .55 + .45 * vHg; reflectedLight.indirectSpecular *= .15; reflectedLight.directSpecular *= .2; }`,
+    light: `{ float bk = pow( max( dot( normalize( vW - cameraPosition ), uSunDir ), 0. ), 3. ); reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.5, 1.15, .45 ) * uSunK * gSun * ( .25 + 2.2 * bk ) * gTr; reflectedLight.indirectDiffuse *= .55 + .45 * vHg; reflectedLight.indirectSpecular *= .15; reflectedLight.directSpecular *= .2; }`,
   })
   const obc = m.onBeforeCompile
   m.onBeforeCompile = s => { obc(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D( map, vFu, -.6 ); diffuseColor.rgb *= mix( vec3( .72, .82, .7 ), vec3( 1.28, 1.12, .92 ), vTint );') ; s.vertexShader = s.vertexShader.replace('attribute vec4 iUv;', 'attribute vec4 iUv; uniform vec3 uSunDir;') }
