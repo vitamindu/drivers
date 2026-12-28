@@ -153,7 +153,6 @@ b > .u { font: 600 15px/1 'Pretendard Variable', Pretendard, sans-serif; margin-
 .dlg .btn { background: #283036 } .dlg .btn.ghost { background: none } .dlg .btn.primary { background: var(--hot) }
 .toasts { position: fixed; left: 0; right: 0; top: calc(var(--t) + 60px); display: grid; justify-items: center; pointer-events: none; z-index: 20 } .toast { background: var(--ink); color: #101417; font-weight: 650; padding: 12px 22px; border-radius: 2px; animation: in .2s; max-width: 80vw }
 .rotate { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: grid; place-content: center; justify-items: center; gap: 20px; font-size: 20px; font-weight: 650; pointer-events: auto; touch-action: none }
-claude-share { --claude-color: #f4efe8; --claude-background: transparent; --claude-height: 44px } claude-share:empty:not(:defined) { display: none }
 
 /* ---- shorter and narrower windows */
 @media (max-height: 640px) {

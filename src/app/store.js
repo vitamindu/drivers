@@ -22,8 +22,4 @@ export function remove(key) {
   mem.delete(key)
   if (persistent) try { localStorage.removeItem(PREFIX + key) } catch { /* memory only */ }
 }
-/** Everything held in memory, for the hot-reload snapshot when storage is denied. */
-export const dump = () => Object.fromEntries(mem)
-export const restore = o => { for (const [k, v] of Object.entries(o || {})) if (typeof v === 'string' && !mem.has(k)) mem.set(k, v) }
-
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 14)

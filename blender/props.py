@@ -6,6 +6,18 @@ from landmarks import tmat
 from scipy.interpolate import LinearNDInterpolator
 r = np.random.default_rng(5); reset(); PROTO = {}; J = {}; Z_ = np.load(os.path.join(RAW, 'terrain.npz')); surf = LinearNDInterpolator(Z_['pts'], Z_['z']); LM = json.load(open(os.path.join(RAW, 'landmarks.json'))); INFO = LM['info']; KO = np.array(LM['keepout'])
 gz = lambda x, y: float(surf(np.array([[x, y]]))[0])
+PAL = []; PM = mat('PropPalette', rough=.6); _nt = PM.node_tree; _b = _nt.nodes['Principled BSDF']; _im = [bpy.data.images.new(n, 64, 64) for n in ('pal_c', 'pal_mr')]; _im[1].colorspace_settings.name = 'Non-Color'
+_t = []
+for _i in _im: _k = _nt.nodes.new('ShaderNodeTexImage'); _k.image = _i; _t.append(_k)
+_s = _nt.nodes.new('ShaderNodeSeparateColor'); _nt.links.new(_t[0].outputs[0], _b.inputs['Base Color']); _nt.links.new(_t[1].outputs[0], _s.inputs[0]); _nt.links.new(_s.outputs[1], _b.inputs['Roughness']); _nt.links.new(_s.outputs[2], _b.inputs['Metallic'])
+def pal_uv(m):                                            # plain materials share one palette texture (8 x 8 cells) => one draw call
+    if m.name not in PAL: PAL.append(m.name)
+    i = PAL.index(m.name); return ((i % 8+.5)/8, (i//8+.5)/8)
+def pal_write():
+    sr = lambda x: 12.92*x if x < .0031308 else 1.055*x**(1/2.4)-.055; A = np.ones((2, 64, 64, 4), np.float32)
+    for i, n in enumerate(PAL):
+        b = bpy.data.materials[n].node_tree.nodes['Principled BSDF']; c = b.inputs['Base Color'].default_value; y, x = i//8*8, i % 8*8; A[0, y:y+8, x:x+8, :3] = [sr(v) for v in c[:3]]; A[1, y:y+8, x:x+8, :3] = (1, b.inputs['Roughness'].default_value, b.inputs['Metallic'].default_value)
+    for q, im in zip(A, _im): im.pixels.foreach_set(q.ravel()); im.update(); im.pack()
 class Geo:
     def __init__(s): s.V = []; s.F = []; s.U = []; s.M = []; s.S = []; s.mats = []
     def add(s, V, F, m, U=None, smooth=False):
@@ -22,6 +34,11 @@ class Geo:
         a, b, c, d = [k/16 for k in uv]; e = .0012; q = [(x0_, y, z0), (x1_, y, z0), (x1_, y, z1), (x0_, y, z1)]; s.add(q, [(0,1,2,3)], m, [(a+e, b+e), (c-e, b+e), (c-e, d-e), (a+e, d-e)])
         if back is not None: s.add([(p[0], p[1]+.03, p[2]) for p in q], [(3,2,1,0)], back)
     def done(s, name, ao=None):
+        for f, mi in zip(s.F, s.M):
+            m = s.mats[mi]; bs = m.node_tree.nodes['Principled BSDF']
+            if not bs.inputs['Base Color'].links and bs.inputs['Emission Strength'].default_value <= 0 or m.name[:6] == 'Cloth0': 
+                for i in f: s.U[i] = pal_uv(m)
+        keep = [m for m in s.mats if m.name not in PAL]; s.M = [len(keep) if s.mats[i].name in PAL else keep.index(s.mats[i]) for i in s.M]; s.mats = keep+[PM]*(max(s.M) == len(keep))
         o = mesh_obj(name, s.V, s.F, s.mats, s.M); me = o.data; me.polygons.foreach_set('use_smooth', s.S); li = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', li); me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.array(s.U, np.float32)[li].ravel())
         a = me.color_attributes.new('COLOR_0', 'FLOAT_COLOR', 'POINT'); z = np.array(s.V)[:, 2]; c = np.ones((len(z), 4), np.float32); c[:, 1] = (.65+.35*np.clip(z/.8, 0, 1)) if ao is None else ao; a.data.foreach_set('color', c.ravel()); me.color_attributes.active_color_index = 0; PROTO[name] = o; J[name] = []; return o
 steel = mat('PropSteel', (.42,.43,.44), 0.9, .42); dark = mat('PropDark', (.025,.026,.03), rough=.6); white = mat('PropWhite', (.74,.73,.70), rough=.5); red = mat('PropRed', (.50,.022,.018), rough=.5); rubber = mat('Rubber', (.018,.018,.019), rough=.9); signs = tmat('Signs', 'signs', rough=.55); lamp = mat('WindowLamp', (.9,.75,.5), emit=(1,.68,.36), estr=9.); rlamp = mat('WindowRed', (.5,.02,.01), emit=(1,.05,.02), estr=7.)
@@ -49,7 +66,7 @@ G = Geo(); G.cyl((0, 0, -.3), (0, 0, .9), .13, .11, dark, 8); G.cyl((0, 0, .9), 
 for a, b in zip(arc, arc[1:]): G.cyl(a, b, .05, .045, dark, 6)
 G.box((0, -2.25, 8.38), (.16, .42, .055), dark, 0, .8); G.box((0, -2.25, 8.315), (.125, .34, .012), lamp); G.cyl((0, 0, 3.0), (0, 0, 3.12), .12, .12, dark, 8); G.done('streetlamp')
 # ---- start gantry, spans the road along X; front (-Y) faces oncoming cars
-G = Geo(); X_ = 10.3
+G = Geo(); X_ = 14.6
 for sg in (1, -1):
     for a, b in ((-.45,-.45), (.45,-.45), (.45,.45), (-.45,.45)): G.cyl((sg*X_+a, b, -.5), (sg*X_+a, b, 9.0), .07, .07, steel, 6)
     for k in range(8):
@@ -58,19 +75,19 @@ for sg in (1, -1):
     G.box((sg*X_, 0, .35), (.75, .75, .38), white); G.panel(sg*X_-.6, sg*X_+.6, 1.2, 6.0, -.53, signs, (8.2,1.6,8.6,1.9), dark)
 for y_ in (-.45, .45):
     for z in (6.35, 9.0): G.cyl((-X_-.45, y_, z), (X_+.45, y_, z), .07, .07, steel, 6)
-for k in range(20): x = -X_+k*1.03; s_ = 1 if k % 2 else -1; G.cyl((x, .45, 7.67-1.3*s_), (x+1.03, .45, 7.67+1.3*s_), .035, .035, steel, 4); G.cyl((x, -.45, 9.0), (x+1.03, .45, 9.0), .03, .03, steel, 4); G.cyl((x, -.45, 6.35), (x+1.03, .45, 6.35), .03, .03, steel, 4)
-G.panel(-9.3, 9.3, 6.75, 9.45, -.56, signs, (0,5.6,16,8), dark); G.panel(-9.3, 9.3, 6.12, 6.75, -.56, signs, (0,4,16,5.5), dark); G.add([(9.3, .56, 6.75), (-9.3, .56, 6.75), (-9.3, .56, 9.45), (9.3, .56, 9.45)], [(0,1,2,3)], signs, [(0, .35), (1, .35), (1, .5), (0, .5)]); G.add([(9.3, .53, 6.75), (-9.3, .53, 6.75), (-9.3, .53, 9.45), (9.3, .53, 9.45)], [(3,2,1,0)], dark)
+for k in range(28): x = -X_+k*1.043; s_ = 1 if k % 2 else -1; G.cyl((x, .45, 7.67-1.3*s_), (x+1.043, .45, 7.67+1.3*s_), .035, .035, steel, 4); G.cyl((x, -.45, 9.0), (x+1.043, .45, 9.0), .03, .03, steel, 4); G.cyl((x, -.45, 6.35), (x+1.043, .45, 6.35), .03, .03, steel, 4)
+G.panel(-11.5, 11.5, 6.75, 9.95, -.56, signs, (0,5.6,16,8), dark); G.panel(-11.5, 11.5, 6.0, 6.75, -.56, signs, (0,4,16,5.5), dark); G.add([(11.5, .56, 6.75), (-11.5, .56, 6.75), (-11.5, .56, 9.95), (11.5, .56, 9.95)], [(0,1,2,3)], signs, [(0, .35), (1, .35), (1, .5), (0, .5)]); G.add([(11.5, .53, 6.75), (-11.5, .53, 6.75), (-11.5, .53, 9.95), (11.5, .53, 9.95)], [(3,2,1,0)], dark)
 for k in range(5):
     x = (k-2)*1.15; G.box((x, -.75, 5.62), (.42, .10, .46), dark)
     for zz in (5.42, 5.84): G.cyl((x, -.84, zz), (x, -.90, zz), .155, .155, rlamp, 10, True); G.cyl((x, -.85, zz), (x, -1.0, zz+.0), .185, .185, dark, 10)
     G.cyl((x, -.7, 6.05), (x, -.5, 6.4), .04, .04, steel, 4)
-for x in np.linspace(-8, 8, 7): G.box((x, -.95, 9.72), (.32, .12, .16), dark); G.box((x, -1.06, 9.66), (.27, .015, .11), lamp); G.cyl((x, -.8, 9.6), (x, -.5, 9.1), .03, .03, steel, 4)
+for x in np.linspace(-10, 10, 9): G.box((x, -.95, 10.22), (.32, .12, .16), dark); G.box((x, -1.06, 10.16), (.27, .015, .11), lamp); G.cyl((x, -.8, 10.1), (x, -.5, 9.1), .03, .03, steel, 4)
 G.done('gantry')
 # ---- tyre stack 2.1 m wide
 G = Geo()
 for a in range(3):
     for k in range(5 if a != 1 else 5):
-        n = 10; prof = [(.17, .02), (.31, .0), (.345, .06), (.345, .17), (.31, .225), (.17, .205)]; m = [rubber, white, red][0 if k < 4 else 1+(a % 2)]; j = r.normal(0, .012, 2); V = [((a-1)*.70+j[0]+q*math.cos(t), j[1]+q*math.sin(t), k*.225+z) for t in np.linspace(0, 2*np.pi, n, endpoint=False) for q, z in prof[:4+(k == 4)*2]]; np_ = 4+(k == 4)*2; G.add(V, [(i*np_+p, ((i+1) % n)*np_+p, ((i+1) % n)*np_+p+1, i*np_+p+1) for i in range(n) for p in range(np_-1)], m, None, True)
+        n = 8; prof = [(.31, .0), (.355, .11), (.31, .225), (.17, .205)]; m = [rubber, white, red][0 if k < 4 else 1+(a % 2)]; j = r.normal(0, .012, 2); V = [((a-1)*.70+j[0]+q*math.cos(t), j[1]+q*math.sin(t), k*.225+z) for t in np.linspace(0, 2*np.pi, n, endpoint=False) for q, z in prof[:3+(k == 4)]]; np_ = 3+(k == 4); G.add(V, [(i*np_+p, ((i+1) % n)*np_+p, ((i+1) % n)*np_+p+1, i*np_+p+1) for i in range(n) for p in range(np_-1)], m, None, True)
 G.done('tyres')
 # ---- flag pole
 for k, m in enumerate((mat('ClothRed', (.50,.03,.03), rough=.9), mat('ClothBlue', (.03,.09,.26), rough=.9))):
@@ -123,27 +140,27 @@ put('gantry', *P[2, :2], P[2, 2], face(-T[2]))
 for sg in (1, -1):                                        # chevrons, tyre walls and hoardings on the outside of the corners
     for a, b in runs((sg*K > 1/190) & ~TUN & ~BRI):
         R = 1/np.abs(K[a:b]).max(); tight = R < 110; step = 5 if tight else 9
-        for i in range(a, b, step): p = P[i]-LN[i]*sg*10.5; d_ = -T[i]*.80+LN[i]*sg*.42; put('chevron_l' if sg > 0 else 'chevron_r', p[0], p[1], min(P[i, 2]-bank[i]*sg*9-.3, max(gz(*p[:2]), P[i, 2]-1.5)) if False else gz(*p[:2]), face(d_))
+        for i in range(a, b, step): p = P[i]-LN[i]*sg*14.6; d_ = -T[i]*.80+LN[i]*sg*.42; put('chevron_l' if sg > 0 else 'chevron_r', p[0], p[1], min(P[i, 2]-bank[i]*sg*9-.3, max(gz(*p[:2]), P[i, 2]-1.5)) if False else gz(*p[:2]), face(d_))
         if tight:
-            for i in range(a+4, b-6): p = rows_(i, -sg*9.35); put('tyres', p[0], p[1], p[2]-.12, math.atan2(T[i, 1], T[i, 0]), 1.)
+            for i in range(a+4, b-6): p = rows_(i, -sg*13.35); put('tyres', p[0], p[1], p[2]-.12, math.atan2(T[i, 1], T[i, 0]), 1.)
 for i0, sd_ in ((690, -1), (2036, -1)):                   # 100 / 50 boards before the braking corners
     for k, m in (('board100', 50), ('board50', 25)):
-        for sg in (1, -1): p = at(i0-m, sg*9.9, 0); put(k, p[0], p[1], gz(*p[:2]), face(-T[i0-m]))
+        for sg in (1, -1): p = at(i0-m, sg*13.9, 0); put(k, p[0], p[1], gz(*p[:2]), face(-T[i0-m]))
 def fence(a, b, l, step=4, seq=None, off=0):
     for n, i in enumerate(range(a, b, step)): k = ((n//3 if seq is None else n)+off) % 6; p = at(i, l, 0); put(f'banner{k}', p[0], p[1], p[2]-.22, face(-LN[i % N]*np.sign(l)))
-fence(62, 182, 9.7); fence(N-22, N+60, 9.7, 4, 1); fence(706, 768, -10.2 if False else -11.6, 3, 1, 2); fence(1640, 1700, 9.9, 4, 1, 1); fence(2046, 2106, -11.6, 3, 1); fence(880, 985, -11.6, 4, None, 3); fence(1905, 1960, -10., 4, None, 1)
-for k, i, l in ((0, 215, 19), (2, 632, 16), (1, 835, 17), (0, 1012, -17), (1, 1222, 15.5), (2, 1575, -17), (0, 1735, 17), (1, 1990, 17)): 
+fence(62, 182, 13.7); fence(N-22, N+60, 13.7, 4, 1); fence(706, 768, -15.6, 3, 1, 2); fence(1640, 1700, 13.9, 4, 1, 1); fence(2046, 2106, -15.6, 3, 1); fence(880, 985, -15.6, 4, None, 3); fence(1905, 1960, -14., 4, None, 1)
+for k, i, l in ((0, 215, 24), (2, 632, 21), (1, 835, 21.5), (0, 1012, -21.5), (1, 1222, 20.5), (2, 1575, -21.5), (0, 1735, 21.5), (1, 1990, 21.5)): 
     p = P[i % N]+LN[i % N]*l
     k = k if k != 2 or i == 632 else 1; put(f'hoarding{k}', p[0], p[1], gz(*p[:2]), face(-T[i]*.93-LN[i]*np.sign(l)*.36))
 for i in list(range(10, br[0]-4, 17))+list(range(br[1]+6, 690, 17))+list(range(N-86, N, 17)):   # street lamps on the sea side, arm over the road
-    p = at(i, -10.3, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i]))
-for k in range(12): i = N-24+k*7; p = at(i, 11.4, 0); put(f'flag{k % 2}', p[0], p[1], gz(*p[:2]), r.normal(0, .12)+.25)
+    p = at(i, -14.9, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i]))
+for k in range(12): i = N-24+k*7; p = at(i, 15.4, 0); put(f'flag{k % 2}', p[0], p[1], gz(*p[:2]), r.normal(0, .12)+.25)
 s_, t_, u_, g0 = [np.array(q) for q in INFO['stand']]     # spectators in the stand, along the paddock and at the hairpin
 for k in range(9):
     for c in range(9):
-        if r.random() < .62: q = s_+u_*(-5+k*1.05-.05)+t_*(-20.5+c*5.1+r.uniform(-.3, .3)); put(f'crowd{r.integers(3)}', q[0], q[1], g0+.5+k*.52, face(-u_), 1.)
-for i in list(range(62, 84, 4))+list(range(14, 24, 4)): p = at(i, 11.6+r.uniform(0, 1.2), 0); put(f'crowd{r.integers(3)}', p[0], p[1], gz(*p[:2]), face(-LN[i]))
-for i in range(712, 762, 7): p = P[i]-LN[i]*(14.5+r.uniform(0, 2)); put(f'crowd{r.integers(3)}', p[0], p[1], gz(*p[:2]), face(LN[i]))
+        if r.random() < .5: q = s_+u_*(-5+k*1.05-.05)+t_*(-20.5+c*5.1+r.uniform(-.3, .3)); put(f'crowd{r.integers(3)}', q[0], q[1], g0+.5+k*.52, face(-u_), 1.)
+for i in list(range(62, 84, 4))+list(range(14, 24, 4)): p = at(i, 15.7+r.uniform(0, 1.2), 0); put(f'crowd{r.integers(3)}', p[0], p[1], gz(*p[:2]), face(-LN[i]))
+for i in range(712, 762, 7): p = P[i]-LN[i]*(18.5+r.uniform(0, 2)); put(f'crowd{r.integers(3)}', p[0], p[1], gz(*p[:2]), face(LN[i]))
 for (x, y0_) in INFO['piers']:                            # moored boats
     for n, y in enumerate(np.arange(y0_-9, y0_-47, -4.4)):
         for sg in (1, -1):
@@ -155,21 +172,22 @@ nr = 0; slope = np.hypot(*np.gradient(fields()[0], CELL)); T0 = tree            
 kt = cKDTree(KO[:, :2])
 def rock(x, y, sc, k=None, sink=.12):
     z = gz(x, y); d, i = kt.query([x, y])
-    if not np.isfinite(z) or d < KO[i, 2]+1 or tree.query([x, y])[0] < 10.8+sc*1.5: return 0
+    if not np.isfinite(z) or d < KO[i, 2]+1 or tree.query([x, y])[0] < 14.8+sc*1.8: return 0
     put(f'rock{r.integers(4) if k is None else k}', x, y, z-sink*sc, r.uniform(0, 6.28), sc); return 1
 for _ in range(9000):
-    i = r.integers(0, N); l = r.choice([-1, 1])*(11.6+r.exponential(9)); x, y = P[i, :2]+LN[i, :2]*l; z = float(smp(fields()[0], x, y)); sl = float(smp(slope, x, y))
-    if BRI[i] or TUN[i] or z < .5 or nr >= 620 or r.random() > np.clip((sl-.32)*2.2, .02, 1): continue
-    nr += rock(x, y, r.uniform(.25, .75) if abs(l) < 15 else r.uniform(.4, 1.9))
+    i = r.integers(0, N); l = r.choice([-1, 1])*(15.6+r.exponential(7)); x, y = P[i, :2]+LN[i, :2]*l; z = float(smp(fields()[0], [x], [y])[0]); sl = float(smp(slope, [x], [y])[0])
+    if BRI[i] or TUN[i] or z < .5 or nr >= 560 or sl > 1.15 or r.random() > np.clip((sl-.32)*2.2, .02, 1): continue
+    nr += rock(x, y, r.uniform(.25, .75) if abs(l) < 19 else r.uniform(.4, 1.9))
 ns = 0
 for _ in range(9000):
     x, y = r.uniform(-1180, 940), r.uniform(-460, 60); d_ = inland(np.array([x]), np.array([y]))[0]
     if ns >= 420 or not -9 < d_ < 5 or 215 < x < 370 and y > -165: continue
     ns += rock(x, y, r.uniform(.8, 3.6), None, .35)
 print('rocks', nr, ns)
+pal_write()
 for o in PROTO.values(): o.data.validate()
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in PROTO.values()]
-for im in bpy.data.images: im.file_format = 'WEBP'
+for im in [i for i in bpy.data.images if i.name[:3] != 'pal']: im.file_format = 'WEBP'
 bpy.ops.export_scene.gltf(filepath=os.path.join(RAW, 'props.glb'), use_selection=True, export_apply=True, export_yup=True, export_tangents=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format='WEBP', export_image_quality=84)
 json.dump(J, open(os.path.join(OUT, 'props.json'), 'w'), separators=(',', ':')); tot = 0; dr = 0
 for k, o in PROTO.items(): t = sum(len(p.vertices)-2 for p in o.data.polygons); tot += t*len(J[k]); dr += len(o.data.materials); print(f'{k:12s} tris {t:5d} x {len(J[k])}')

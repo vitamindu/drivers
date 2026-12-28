@@ -24,12 +24,12 @@ export function records(app) {
   async function load() {
     const me = ++ask
     if (auth.cloud === 'checking') return say('순위표에 연결하고 있습니다')
-    if (!auth.canReadBoard) return say('순위표는 Claude에서 로그인한 상태로 게임을 열면 볼 수 있습니다')
+    if (!auth.canReadBoard) return say('지금은 서버에 연결할 수 없습니다')
     say('순위표를 불러오고 있습니다')
     try {
       const rows = await auth.leaderboard(field)
       if (me !== ask) return
-      if (!rows.length) return say(auth.kind === 'claude' ? '아직 기록이 없습니다. 첫 기록의 주인공이 되어 보세요' : '아직 기록이 없습니다')
+      if (!rows.length) return say(auth.kind === 'account' ? '아직 기록이 없습니다. 첫 기록의 주인공이 되어 보세요' : '아직 기록이 없습니다')
       board.replaceChildren(h('ol', null, rows.map((r, i) =>
         h('li', { class: r.me ? 'me' : '' }, h('i', null, String(i + 1)), h('span', null, r.nickname, r.me && h('small', null, '나')), h('b', null, fmtTime(r.ms)))))
       )
@@ -39,11 +39,11 @@ export function records(app) {
     }
   }
   drawMine(); load()
-  let cloud = auth.cloud, bsync = auth.boardSync
-  const privacy = auth.kind === 'claude'
+  let cloud = auth.cloud, bsync = auth.sync
+  const privacy = auth.kind === 'account'
     ? h('div.privacy', null, row('순위표에 공개', toggle('board-on', auth.profile.board, v => { auth.profile.board = v; auth.save() }, '순위표에 공개'),
-        '켜면 닉네임과 기록 시간, 올린 시각을 이 게임을 열 수 있는 다른 사람이 볼 수 있습니다. 끄면 내 기록이 순위표에서 지워집니다.'))
-    : h('p.privacy.note', null, '게스트 기록은 순위표에 오르지 않습니다. Claude 계정으로 기록을 올리면 이 게임을 열 수 있는 다른 사람이 닉네임과 시간을 볼 수 있습니다.')
+        '켜면 닉네임과 기록 시간을 누구나 볼 수 있습니다. 끄면 내 기록이 순위표에서 지워집니다.'))
+    : h('p.privacy.note', null, '게스트 기록은 순위표에 오르지 않습니다. 로그인하면 기록을 겨룰 수 있습니다.')
   return {
     el: h('section.screen.sheet.records', null,
       h('header', null, h('button.ibtn', { 'aria-label': '뒤로', onclick: () => app.show('hub') }, icon('back')), h('h2', null, '기록')),
@@ -53,8 +53,8 @@ export function records(app) {
     back: () => app.show('hub'),
     update() {
       drawMine()
-      const posted = bsync === 'saving' && auth.boardSync === 'saved'
-      bsync = auth.boardSync
+      const posted = bsync === 'saving' && auth.sync === 'saved'
+      bsync = auth.sync
       if (cloud !== auth.cloud || posted) { cloud = auth.cloud; load() }
     },
   }

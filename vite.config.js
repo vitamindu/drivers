@@ -6,5 +6,6 @@ export default defineConfig(({ command }) => ({
   define: { __MOCK__: JSON.stringify(command === 'serve' || process.env.MOCK === '1') },
   // `assets/` in the output belongs to public/assets (models, textures); code goes to `code/`.
   build: { target: 'es2022', outDir: 'dist', assetsDir: 'code', chunkSizeWarningLimit: 1200 },
-  server: { host: true },
+  // `npm run server` (wrangler) answers these during development.
+  server: { host: true, proxy: { '/api': { target: 'http://localhost:8787', changeOrigin: false }, '/ws': { target: 'ws://localhost:8787', ws: true } } },
 }))

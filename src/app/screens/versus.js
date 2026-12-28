@@ -2,12 +2,13 @@ import { h, btn, row, segment } from '../dom.js'
 import { LAPS } from '../profile.js'
 import { MAX_PLAYERS } from '../versus.js'
 import { settings, saveSettings, WEATHER_OPTIONS } from '../settings.js'
+import { dialog, toast } from '../overlay.js'
 import { panel, trackArt } from './panel.js'
 
-const ERR = { full: '방이 가득 찼습니다. 다른 방을 골라 주세요.', not_permitted: '이 계정으로는 방에 들어갈 수 없습니다.', limit_reached: '지금은 방을 더 열 수 없습니다. 잠시 뒤 다시 시도해 주세요.' }
+const ERR = { full: '방이 가득 찼습니다. 다른 방을 골라 주세요.', }
 
 /** Lobby: open parties, quick match, new party. */
-export function versus(app, { note } = {}) {
+export function versus(app, { note, room } = {}) {
   const v = app.versus
   const list = h('div.rooms'), msg = h('p.hint', { role: 'status' }, note || '')
   let busy = false, shown = ''
@@ -26,8 +27,8 @@ export function versus(app, { note } = {}) {
   const update = () => {
     const ready = v.status === 'ready', rooms = ready ? v.rooms : []
     quick.disabled = make.disabled = !ready || busy
-    count.textContent = { checking: '대전 서버에 연결하는 중입니다', lost: '연결이 끊겨 다시 연결하는 중입니다', none: '온라인 대전에 연결할 수 없습니다. Claude에 로그인한 상태로 게임 링크를 열어야 하고, 상대도 이 게임을 공유받은 사람이어야 합니다.' }[v.status]
-      || (v.online > 1 ? `지금 ${v.online}명이 게임을 열어 두었습니다` : '지금은 혼자 접속해 있습니다. 공유받은 친구가 게임을 열면 여기에서 만날 수 있습니다.')
+    count.textContent = { checking: '대전 서버에 연결하는 중입니다', lost: '연결이 끊겨 다시 연결하는 중입니다', none: '대전 서버에 연결할 수 없습니다. 인터넷 연결을 확인하고 페이지를 새로 열어 주세요.' }[v.status]
+      || (v.online > 1 ? `지금 ${v.online}명이 게임을 열어 두었습니다` : '지금은 혼자 접속해 있습니다. 방을 만들고 초대 링크를 보내 보세요.')
     const key = JSON.stringify([rooms, busy, ready])
     if (key === shown) return
     shown = key
@@ -36,6 +37,13 @@ export function versus(app, { note } = {}) {
     if (ready && !rooms.length) list.append(h('p.empty', null, '열린 방이 없습니다. 빠른 대전을 누르면 새 방이 만들어집니다.'))
   }
   update()
+  if (room) { // arrived by invitation: go in as soon as the connection is up
+    msg.textContent = '초대받은 방에 들어가는 중입니다'
+    const t0 = Date.now(), wait = setInterval(() => {
+      if (app.name !== 'versus' || Date.now() - t0 > 15000) return clearInterval(wait)
+      if (v.status === 'ready') { clearInterval(wait); enter(me => v.join(room, me)) }
+    }, 200)
+  }
   return panel(app, '온라인 대전', [count, list, msg], { extra: null, foot: [make, quick], update, scene: h('div.course', null, trackArt(app.engine.track?.map), h('div.car', null, h('h1', null, '대전'), h('p', null, `최대 ${MAX_PLAYERS}명, 모두 같은 성능의 차로 달립니다`))) })
 }
 
@@ -63,5 +71,9 @@ export function party(app, { note } = {}) {
     note = ''
   }
   update()
-  return panel(app, '대전 방', [status, list, opts], { foot, update, back: async () => { await v.leave(); app.show('versus') } })
+  const link = `${location.origin}${location.pathname}?room=${v.id}`
+  const invite = btn('초대 링크 복사', async () => {
+    try { await navigator.clipboard.writeText(link); toast('링크를 복사했습니다. 친구에게 보내 주세요') } catch { dialog({ title: '초대 링크', body: link, actions: [['닫기', null, 'primary']] }) }
+  })
+  return panel(app, '대전 방', [status, list, invite, opts], { foot, update, back: async () => { await v.leave(); app.show('versus') } })
 }

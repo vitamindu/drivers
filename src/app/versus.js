@@ -1,9 +1,9 @@
-// Online races between people who have the game open, over the artifact's `room` capability.
+// Online races between people who have the game open, through server/hub.js.
 //   lobby      : everyone here. A room's host advertises it in their own presence as `rm`.
-//   named room : one race party. All state travels as presence, so it needs no event permissions
-//                and late joiners see the current state. Everything received is untrusted and cleaned here.
+//   named room : one race party. All state travels as presence, so late joiners see the current state. Everything received is untrusted and cleaned here.
 // The host is whoever joined first; if they leave, the next one takes over. Race time runs on the host's clock,
 // which every client estimates from request/echo pairs, keeping the sample with the smallest round trip.
+import { NetRoom } from './netRoom.js'
 import { WEATHERS } from './settings.js'
 
 export const MAX_PLAYERS = 6
@@ -18,7 +18,7 @@ function cleanPaint(p) {
 }
 function cleanState(s) {
   if (!Array.isArray(s) || s.length < 9 || !s.every(Number.isFinite)) return null
-  return [s[0], fin(s[1], -2000, 1e6), fin(s[2], -8, 8), fin(s[3], -20, 140), fin(s[4], -7, 7), fin(s[5], -40, 40), s[6] & 31, fin(s[7], -1, 1), fin(s[8], -2, 2)]
+  return [s[0], fin(s[1], -2000, 1e6), fin(s[2], -12, 12), fin(s[3], -20, 140), fin(s[4], -7, 7), fin(s[5], -40, 40), s[6] & 31, fin(s[7], -1, 1), fin(s[8], -2, 2)]
 }
 function cleanGo(g) {
   if (!g || typeof g.id !== 'string' || !Number.isFinite(g.at) || !Array.isArray(g.order)) return null
@@ -31,26 +31,22 @@ export class Versus extends EventTarget {
   cfg = { laps: 2 }
   #sync = null
 
-  async connect() {
-    const local = import.meta.env.DEV && new URLSearchParams(location.search).has('local')
-    try {
-      this.api = local ? (await import('./localRoom.js')).default() : await globalThis.claude?.use?.('room') || null
-    } catch { this.api = null }
-    if (!this.api) { this.status = 'none'; return this.#changed() }
-    const gone = () => { this.status = 'none'; this.api = null; this.leave(); this.#changed() }
-    this.api.onPeers(() => this.#changed(), gone)
-    this.api.onConnection(on => { if (this.api) { this.status = on ? 'ready' : 'lost'; this.#changed() } }, gone)
+  connect() {
+    this.api = new NetRoom('lobby')
+    this.api.onPeers(() => this.#changed())
+    this.api.onConnection(on => { this.status = on ? 'ready' : this.status === 'checking' ? 'checking' : 'lost'; this.#changed() })
+    this.api.onClosed(() => { this.status = 'none'; this.#changed() })
   }
   #changed() { this.dispatchEvent(new Event('change')) }
 
-  /** People with the game open, one per person where that is known. */
-  get online() { return new Set((this.api?.peers() || []).filter(p => p.kind === 'viewer').map(p => p.by || p.peer)).size }
+  /** Pages with the game open. */
+  get online() { return this.api?.peers().length || 0 }
   /** Parties advertised in the lobby. */
   get rooms() {
     const out = new Map()
     for (const p of this.api?.peers() || []) {
       const r = p.presence.rm
-      if (p.sameTab || !r || typeof r.id !== 'string' || !/^r[a-z0-9]{6}$/.test(r.id)) continue
+      if (p.me || !r || typeof r.id !== 'string' || !/^r[a-z0-9]{6}$/.test(r.id)) continue
       out.set(r.id, { id: r.id, host: str(r.host, 12) || '이름 없음', n: Math.round(fin(r.n, 1, MAX_PLAYERS, 1)), racing: r.racing === true })
     }
     return [...out.values()].sort((a, b) => a.racing - b.racing || b.n - a.n)
@@ -62,7 +58,7 @@ export class Versus extends EventTarget {
 
   async join(id, me) {
     await this.leave()
-    const room = await this.api.join(id)
+    const room = new NetRoom(id)
     this.room = room
     this.id = id
     this.me = me
@@ -70,11 +66,15 @@ export class Versus extends EventTarget {
     this.echo = {}
     this.best = null
     this.mine = { n: str(me.name, 12), p: me.paint, r: false }
-    room.onPeers(() => this.#peers(), () => this.#dropped())
-    // Give the others a moment to appear before choosing a place in the queue.
-    await new Promise(r => setTimeout(r, 1300))
+    room.onPeers(() => this.#peers())
+    room.onClosed(() => this.#dropped())
+    for (let i = 0; i < 100 && !room.connected && this.room === room; i++) await new Promise(r => setTimeout(r, 80))
     if (this.room !== room) return
-    const others = room.peers().filter(p => !p.sameTab).map(p => fin(p.presence.j, 0, 1e9, 0))
+    if (!room.connected) { await this.leave(); throw new Error('unreachable') }
+    // Give the others a moment to appear before choosing a place in the queue.
+    await new Promise(r => setTimeout(r, 500))
+    if (this.room !== room) return
+    const others = room.peers().filter(p => !p.me).map(p => fin(p.presence.j, 0, 1e9, 0))
     this.mine.j = others.length ? Math.max(...others) + 1 : 1
     this.#push({ ...this.mine, c: this.cfg })
     this.#sync = setInterval(() => this.#tick(), 700)
@@ -85,19 +85,19 @@ export class Versus extends EventTarget {
     const r = this.room
     clearInterval(this.#sync)
     this.room = this.race = this.go = null
-    this.api?.presence({ rm: null }).catch(() => {})
+    this.api?.presence({ rm: null })
     this.advert = ''
-    if (r) await r.leave().catch(() => {})
+    r?.leave()
     this.#changed()
   }
   #dropped() { if (this.room) { this.room = null; clearInterval(this.#sync); this.dispatchEvent(new Event('dropped')); this.#changed() } }
-  #push(patch) { this.room?.presence(patch).catch(() => {}) }
+  #push(patch) { this.room?.presence(patch) }
 
   /** Everyone in the party, host first. */
   get players() {
     if (!this.room) return []
-    return this.room.peers().filter(p => p.sameTab ? this.mine.j : Number.isFinite(p.presence.j))
-      .map(p => ({ id: p.peer, me: p.sameTab, name: str(p.sameTab ? this.mine.n : p.presence.n, 12) || '이름 없음', paint: cleanPaint(p.sameTab ? this.mine.p : p.presence.p), ready: (p.sameTab ? this.mine.r : p.presence.r) === true, j: p.sameTab ? this.mine.j : p.presence.j, raw: p.presence }))
+    return this.room.peers().filter(p => p.me ? this.mine.j : Number.isFinite(p.presence.j))
+      .map(p => ({ id: p.peer, me: p.me, name: str(p.me ? this.mine.n : p.presence.n, 12) || '이름 없음', paint: cleanPaint(p.me ? this.mine.p : p.presence.p), ready: (p.me ? this.mine.r : p.presence.r) === true, j: p.me ? this.mine.j : p.presence.j, raw: p.presence }))
       .sort((a, b) => a.j - b.j || (a.id < b.id ? -1 : 1))
   }
   get host() { return this.players[0] || null }
@@ -127,7 +127,7 @@ export class Versus extends EventTarget {
   }
   #advertise() {
     const ad = this.isHost ? { id: this.id, host: this.mine.n, n: this.players.length, racing: !!this.race && !this.race.over } : null, key = JSON.stringify(ad)
-    if (key !== this.advert) { this.advert = key; this.api?.presence({ rm: ad }).catch(() => {}) }
+    if (key !== this.advert) { this.advert = key; this.api?.presence({ rm: ad }) }
   }
   #peers() {
     if (!this.room) return

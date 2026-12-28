@@ -1,0 +1,10 @@
+{
+  // One Worker serves the game files, accounts, leaderboard and race rooms.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "drivers",
+  "main": "server/index.js",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*"] },
+  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Accounts" }, { "name": "HUBS", "class_name": "Hub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Hub"] }]
+}

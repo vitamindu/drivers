@@ -4,6 +4,7 @@ import * as THREE from 'three'
 export const U = {                       // uniforms shared by every material
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCarPos: { value: new THREE.Vector3() },
   uTunDir: { value: new THREE.Vector2(1, 0) }, uTunC: { value: new THREE.Vector4(0, 0, 0, 0) },   // tunnel centre x,z at the car, road y, amount 0..1
+  uTunU: { value: 24 },                 // tunnel arch perimeter
   uWet: { value: 0.55 }, uRain: { value: 0 }, uSunK: { value: 1 }, uHaze: { value: new THREE.Vector3(2.1, 1.25, .62) }, uHead: { value: new THREE.Vector3(1, 0, 0) },   // rain amount, sun strength, haze glow, headlight dir + strength
 }
 const SC = THREE.ShaderChunk
@@ -38,14 +39,14 @@ export function patch(m, { key, vpars = '', vert = '', vpos = '', pars = '', col
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vBake; ${baked === 'attr' ? 'attribute vec4 color;' : ''}\n${vpars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vert}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wpX = vec4( transformed, 1. );\n#ifdef USE_INSTANCING\n wpX = instanceMatrix * wpX;\n#endif\n vW = ( modelMatrix * wpX ).xyz; ${baked === 'attr' ? 'vBake = color.rgb;' : baked === 'none' ? 'vBake = vec3( 1. );' : baked}\n${vpos}`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vBake; float gSun = 1., gSky = 1.;\nuniform float uTime, uWet, uRain, uSunK; uniform vec3 uCarPos, uHead; uniform vec2 uTunDir; uniform vec4 uTunC;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vBake; float gSun = 1., gSky = 1.;\nuniform float uTime, uWet, uRain, uSunK, uTunU; uniform vec3 uCarPos, uHead; uniform vec2 uTunDir; uniform vec4 uTunC;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h21( i ), h21( i + vec2( 1, 0 ) ), f.x ), mix( h21( i + vec2( 0, 1 ) ), h21( i + 1. ), f.x ), f.y ); }
 float lampRow( float s, float w ) { float a = abs( fract( s / 12. ) - .5 ) * 12.; return smoothstep( w, 0., a - 1.3 ); }
-// mirror ray against the tunnel's lamp strips (ceiling at 6.4 m)
+// mirror ray against the tunnel's lamp strips (7 m up, 6.4 m either side)
 float lampReflect( vec3 p, vec3 r, float rough ) {
-  if ( uTunC.w < .01 || r.y < .02 ) return 0.; float t = ( uTunC.z + 6.4 - p.y ) / r.y; vec2 q = p.xz + r.xz * t - uTunC.xy; float s = dot( q, uTunDir ), l = abs( dot( q, vec2( - uTunDir.y, uTunDir.x ) ) );
-  float w = .15 + rough * 3. + t * rough * .6; return uTunC.w * lampRow( s + uTunC.w * 0., w ) * smoothstep( w + .2, .05, abs( l - 4.6 ) ) / ( 1. + rough * 9. ); }
+  if ( uTunC.w < .01 || r.y < .02 ) return 0.; float t = ( uTunC.z + 7.0 - p.y ) / r.y; vec2 q = p.xz + r.xz * t - uTunC.xy; float s = dot( q, uTunDir ), l = abs( dot( q, vec2( - uTunDir.y, uTunDir.x ) ) );
+  float w = .15 + rough * 3. + t * rough * .6; return uTunC.w * lampRow( s + uTunC.w * 0., w ) * smoothstep( w + .2, .05, abs( l - 6.4 ) ) / ( 1. + rough * 9. ); }
 ${pars}`)
       .replace('#include <color_fragment>', `gSun = vBake.r; gSky = vBake.g;\n${color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
@@ -101,14 +102,14 @@ float line( float x, float c, float w ) { float a = fwidth( x ) * .7; return smo
     color: `
 float dist = length( vW - cameraPosition ); vec2 ruv = vR / 4.; vec4 nt = texture2D( tAn, ruv ); vec3 a = texture2D( tA, ruv ).rgb; vec3 a2 = texture2D( tA, ruv * .23 + .37 ).rgb; a = mix( a, a2, .35 ) * 1.9;
 float mac = vn( vec2( vR.x * .5, vR.y * .06 ) ), mac2 = vn( vR * vec2( .9, .22 ) + 9. );
-float wp = exp( - pow( ( abs( abs( vR.x ) - 3.6 ) - .82 ) * 2.3, 2. ) ); a *= mix( 1.06, .80, wp ) * mix( .85, 1.15, mac );       // tyre-polished tracks
-float patchS = step( .80, h21( vec2( floor( vR.y / 23. ), floor( vR.x / 3.6 ) ) ) ); a *= mix( 1., .72, patchS );                      // repair patches
+float wp = exp( - pow( ( abs( abs( abs( vR.x ) - 5.4 ) - 2.7 ) - .82 ) * 2.3, 2. ) ); a *= mix( 1.06, .80, wp ) * mix( .85, 1.15, mac );       // tyre-polished tracks
+float patchS = step( .80, h21( vec2( floor( vR.y / 23. ), floor( vR.x / 5.4 ) ) ) ); a *= mix( 1., .72, patchS );                      // repair patches
 float corner = clamp( vBake.b, 0., 1. ); float rub = vn( vec2( vR.x * 2.6, vR.y * .018 ) ); a *= 1. - .45 * smoothstep( .55, .9, rub ) * smoothstep( .12, .4, corner );
 float wear = .55 + .45 * smoothstep( .25, .6, vn( vR * 7. ) * .6 + vn( vR * 1.3 ) * .4 );
-float ln = max( line( abs( vR.x ), 7.02, .085 ), max( line( vR.x, 0., .07 ) * step( fract( vR.y / 12. ), .36 ), 0. ) ); ln *= wear;
-float start = step( abs( vR.y - 1.5 ), 1.5 ) * step( abs( vR.x ), 6.9 ); float chk = mod( floor( vR.y / .75 ) + floor( vR.x / .75 ), 2. );
+float ln = max( line( abs( vR.x ), 10.5, .095 ), max( max( line( vR.x, 0., .07 ), line( abs( vR.x ), 5.4, .07 ) ) * step( fract( vR.y / 12. ), .36 ), 0. ) ); ln *= wear;
+float start = step( abs( vR.y - 1.5 ), 1.5 ) * step( abs( vR.x ), 10.4 ); float chk = mod( floor( vR.y / .75 ) + floor( vR.x / .75 ), 2. );
 vec3 c = mix( a, vec3( .62, .60, .55 ), ln ); c = mix( c, mix( vec3( .02 ), vec3( .7 ), chk ), start * wear );
-float dirt = smoothstep( 7.15, 8.2, abs( vR.x ) + ( mac2 - .5 ) * .9 ); c = mix( c, texture2D( tV, vR / 3. ).rgb, dirt );
+float dirt = smoothstep( 11.0, 12.1, abs( vR.x ) + ( mac2 - .5 ) * .9 ); c = mix( c, texture2D( tV, vR / 3. ).rgb, dirt );
 gPud = uWet * smoothstep( .72 - .4 * uWet, .94 - .4 * uWet, mac * .55 + mac2 * .45 + wp * .10 ) * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ); float damp = max( gPud, ( uWet * .35 + uRain * .5 ) * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ) );
 diffuseColor.rgb = c * mix( 1., .55, damp ); gRg = mix( mix( nt.b, .55, ln * .6 ), .06, gPud ); gRg = mix( gRg, gRg * .72, damp ); gRg = mix( gRg, .24, uRain * .7 * ( 1. - dirt ) * smoothstep( .3, .8, vBake.g ) ); gRg = max( gRg, .05 + smoothstep( 30., 260., dist ) * .12 );
 vec3 n = unpackN( nt ); vec3 N0 = normalize( vT ); vec3 B = normalize( cross( N0, vec3( 0., 0., 1. ) ) ), Tn = cross( N0, B ); gNN = normalize( N0 + ( B * n.x + Tn * n.y ) * .42 * ( 1. - gPud ) * ( 1. - uRain * .5 ) * ( 1. - smoothstep( 10., 70., dist ) ) );
@@ -128,7 +129,7 @@ gWN = normalize( N0 + ( vec3( 0., n.y, n.x ) * w.x + vec3( n.x, n.y, 0. ) * w.z 
     rough: 'roughnessFactor = gRg;', normal: 'normal = normalize( ( viewMatrix * vec4( gWN, 0. ) ).xyz );', light: TUNNEL_LIGHT('vR.y'),
   })
   M.Concrete = conc('conc', 0xffffff)
-  M.TunnelWall = conc('tun', 0xffffff, `float seam = smoothstep( .05, .0, abs( fract( vR.y / 6. ) - .5 ) * 6. - 0. ); float hgt = min( vR.x, 24. - vR.x ); float til = step( hgt, 3.2 ); vec2 tq = fract( vec2( vR.y / .6, hgt / .3 ) ); float gr = step( .05, tq.x ) * step( .08, tq.y );
+  M.TunnelWall = conc('tun', 0xffffff, `float seam = smoothstep( .05, .0, abs( fract( vR.y / 6. ) - .5 ) * 6. - 0. ); float hgt = min( vR.x, uTunU - vR.x ); float til = step( hgt, 3.2 ); vec2 tq = fract( vec2( vR.y / .6, hgt / .3 ) ); float gr = step( .05, tq.x ) * step( .08, tq.y );
 diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .58, .55, .48 ) * ( .72 + .28 * gr ) * ( .8 + .3 * vn( vR * 3. ) ), til ); gRg = mix( gRg, .28, til * gr ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .55, .10, .03 ), til * step( 2.7, hgt ) * step( hgt, 3. ) ); diffuseColor.rgb *= 1. - .5 * seam;`)
   M.Steel = patch(std({ color: 0x9a9da0, metalness: .85, roughness: .42, side: THREE.DoubleSide }), { key: 'steel', color: 'float g = vn( vW.xz * 1.7 + vW.y * 3. ); diffuseColor.rgb *= .62 + .45 * g; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .20, .09, .04 ), smoothstep( .74, .9, g ) * .6 );', rough: 'roughnessFactor += .25 * vn( vW.xz * 4. );' })
   M.Curb = patch(std({ roughness: .6 }), { key: 'curb', color: 'diffuseColor.rgb = mix( vec3( .66, .64, .60 ), vec3( .50, .03, .025 ), smoothstep( .45, .55, vBake.g ) ) * ( .72 + .4 * vn( vW.xz * 2.2 ) ); gSky = 1.;' })

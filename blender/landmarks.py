@@ -62,7 +62,7 @@ def house(TZ, x, y, yaw, nx, ny, fl, MW, MR, MS, shop=False, terrace=True, hip=N
                 wallquad(m, a, b, z0+k*fh, z0+(k+1)*fh, cell, (.6 if k == 0 else .9, 1.))
                 if cell == 4 and front: boxm(MS, (a+b)/2+f*.5, u, 1.2, .55, z0+k*fh+.12, z0+k*fh+.26); 
         if front and shop and r.random() < .7:            # awning
-            w_ = [A+(B-A)*.08, A+(B-A)*.92]; m2 = mat('Awning%d' % r.integers(3), [(.55,.05,.03), (.62,.58,.50), (.05,.16,.28)][r.integers(3)], rough=.9); BT.poly(m2, [(*(w_[0]+f*1.9), z0+2.25), (*(w_[1]+f*1.9), z0+2.25), (*w_[1], z0+2.85), (*w_[0], z0+2.85)], [(0, 0)]*4)
+            w_ = [A+(B-A)*.08, A+(B-A)*.92]; m2 = mat(('Red', 'White', 'Red')[r.integers(3)]); BT.poly(m2, [(*(w_[0]+f*1.9), z0+2.25), (*(w_[1]+f*1.9), z0+2.25), (*w_[1], z0+2.85), (*w_[0], z0+2.85)], [(0, 0)]*4)
     zt = z0+fl*fh; roof(q, zt, .45, r.uniform(.36, .46), MR, m, r.random() < .35 if hip is None else hip)
     if r.random() < .75: p = c+u*r.uniform(-.6, .6)*hw+f*r.choice([-1, 1])*hd*.45; boxm(MS, p, f, .32, .42, zt+.3, zt+hd*.45+1.3); boxm(MR, p, f, .42, .52, zt+hd*.45+1.3, zt+hd*.45+1.42)
     if terrace and hi-lo > 1.0: tz = max(z0-2.4 if hi-lo > 3 else z0-.15, lo-.2); d = r.uniform(2.5, 4.5); p = c+f*(hd+d/2); boxm(MS, p, f, d/2, hw+r.uniform(.5, 2.5), min(zb, tz-4.5), tz)
@@ -103,7 +103,7 @@ def build(add, M, TZ, keepout):
         x, y = cand[k]
         if got >= 52: break
         g = np.array([z(x+4, y)-z(x-4, y), z(x, y+4)-z(x, y-4)])/8; sl = np.hypot(*g)
-        if d[k] < 21 or z(x, y) < 9 or sl > .95: continue
+        if d[k] < 26 or z(x, y) < 9 or sl > .95: continue
         nx, ny, fl = r.integers(2, 5), r.integers(2, 4), r.choice([1, 2, 2, 3, 3]); R = math.hypot(nx, ny)*1.5
         if any(math.hypot(x-a, y-b) < R+c_*.72+.5 for a, b, c_ in H): continue
         yaw = math.atan2(-g[1], -g[0]) if sl > .08 else math.radians(225); yaw = .7*yaw+.3*math.radians(225) if abs(yaw-math.radians(-135)) > 2.6 else yaw; yaw = round(yaw/math.radians(15))*math.radians(15)+r.normal(0, .05); house(TZ, x, y, yaw, nx, ny, fl, MW, MR, MS); H.append((x, y, R)); got += 1
@@ -123,14 +123,14 @@ def build(add, M, TZ, keepout):
     INFO['piers'] = piers; BT.flush(add, 'Pier')
     # scattered farmhouses with cypress avenues: above the start straight, on the climb, along the western descent
     for x, y, yaw, nx, ny, fl in ((-470, -205, -90, 4, 3, 2), (-215, -215, -100, 5, 3, 2), (-60, -235, -80, 3, 3, 2), (-800, -60, 180, 5, 3, 2), (-800, 95, 200, 4, 3, 2), (300, 235, -140, 4, 3, 2), (660, 95, -100, 4, 3, 2), (-1040, -120, -20, 4, 3, 2), (-520, 60, -120, 4, 3, 2)):
-        if tree.query([x, y])[0] > 20 and z(x, y) > 6: house(TZ, x, y, math.radians(yaw), nx, ny, fl, MW, MR, MS); H.append((x, y, 13)); INFO.setdefault('farms', []).append((x, y))
+        if tree.query([x, y])[0] > 25 and z(x, y) > 6: house(TZ, x, y, math.radians(yaw), nx, ny, fl, MW, MR, MS); H.append((x, y, 13)); INFO.setdefault('farms', []).append((x, y))
     # dry stone terrace walls (track-parallel)
-    for lo, hi, sg, lats in ((20, 190, 1, (24, 35, 47)), (1885, 2010, 1, (22, 31, 41, 52)), (1905, 2010, -1, (20, 30)), (610, 690, 1, (21, 30)), (1140, 1225, -1, (22,))):
+    for lo, hi, sg, lats in ((20, 190, 1, (28, 39, 51)), (1885, 2010, 1, (26, 35, 45, 56)), (1905, 2010, -1, (24, 34)), (610, 690, 1, (25, 34)), (1140, 1225, -1, (26,))):
         for l in lats:
             for a in range(lo, hi, 4):
                 if any(math.hypot(P[a, 0]+LN[a, 0]*sg*l-h[0], P[a, 1]+LN[a, 1]*sg*l-h[1]) < h[2]+4 for h in H) or (a//24+int(l)) % 5 == 0: continue
                 pa, pb = [(P[k % N]+LN[k % N]*sg*(l+1.6*math.sin(k*.11+l)))[:2] for k in (a, a+4)]; za, zb = z(*pa), z(*pb)
-                if min(tree.query(pa)[0], tree.query(pb)[0]) < 14 or abs(za-zb) > 4: continue
+                if min(tree.query(pa)[0], tree.query(pb)[0]) < 19 or abs(za-zb) > 4: continue
                 t_ = (pb-pa)/np.linalg.norm(pb-pa); n_ = np.array([-t_[1], t_[0]])*.28; Q = [pa-n_, pb-n_, pb+n_, pa+n_]; L_ = np.linalg.norm(pb-pa); zz = [za, zb, zb, za]
                 for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)): ww = np.linalg.norm(Q[i]-Q[j]); BT.poly(MS, [(*Q[i], zz[i]-1.2), (*Q[j], zz[j]-1.2), (*Q[j], zz[j]+.95), (*Q[i], zz[i]+.95)], [(a*.66, 0), (a*.66+ww/3, 0), (a*.66+ww/3, .72), (a*.66, .72)], [.5, .5, 1, 1])
                 BT.poly(MS, [(*Q[i], zz[i]+.95) for i in range(4)], [(a*.66, 0), (a*.66+L_/3, 0), (a*.66+L_/3, .18), (a*.66, .18)])
@@ -149,10 +149,10 @@ def build(add, M, TZ, keepout):
     INFO['stacks'] = [(-1085, -505), (925, -420), (980, -60), (120, -505)]
     # pit building and grandstand on the pad left of the start line
     c = lambda i, l: (P[i % N]+LN[i % N]*l)[:2]; gz = P[0, 2]; t_ = T[0, :2]/np.linalg.norm(T[0, :2]); glass = mat('PitGlass', (.03,.045,.06), metal=.2, rough=.08); wh = M['White']; con = M['Concrete']; dk = M['Dark']; red = M['Red']; lit = mat('WindowPit', (.2,.15,.1), emit=(1, .72, .42), estr=2.5)
-    p = c(2, 22.); boxm(con, p, t_, 33, 5, gz-1.5, gz+.05, 1.); f = p-LN[0, :2]*4.6
+    p = c(2, 26.); boxm(con, p, t_, 33, 5, gz-1.5, gz+.05, 1.); f = p-LN[0, :2]*4.6
     boxm(wh, p+LN[0, :2]*.6, t_, 32, 4.2, gz, gz+3.7, 1.); boxm(con, p-LN[0, :2]*.3, t_, 33, 5.4, gz+3.7, gz+4.1, 1.); boxm(glass, p+LN[0, :2]*.8, t_, 30, 3.8, gz+4.1, gz+6.9, 1.); boxm(wh, p-LN[0, :2]*.8, t_, 33.5, 6.2, gz+6.9, gz+7.35, 1.); boxm(red, p-LN[0, :2]*7.05, t_, 33.5, .05, gz+6.88, gz+7.37, 1., top=False)
     for k in range(9): q_ = p-LN[0, :2]*3.62+t_*(-28+k*7); boxm(dk, q_, t_, 2.7, .06, gz+.05, gz+3.1, 1.); boxm(lit, q_-LN[0, :2]*.05, t_, 2.4, .03, gz+2.55, gz+2.85, 1.); boxm(red if k % 2 else wh, q_+t_*3.5-LN[0, :2]*.3, t_, .22, .3, gz, gz+3.7, 1.); boxm(wh, p-LN[0, :2]*3.1+t_*(-28+k*7), t_, .06, .06, gz+4.1, gz+6.9, 1.)
-    H += [(*(p+t_*k), 13) for k in (-28, -14, 0, 14, 28)]; s_ = c(38, 24.); u_ = LN[0, :2]
+    H += [(*(p+t_*k), 13) for k in (-28, -14, 0, 14, 28)]; s_ = c(38, 28.); u_ = LN[0, :2]
     for k in range(9): boxm(con, s_+u_*(-5+k*1.05), t_, 24, .53, gz-1.4, gz+.5+k*.52, 1.); boxm(M['Dark'] if k % 2 else red, s_+u_*(-5+k*1.05+.12), t_, 23.5, .22, gz+.5+k*.52, gz+.62+k*.52, 1.)
     boxm(con, s_+u_*5.0, t_, 24, .2, gz-1.4, gz+9.6, 1.)
     for k in range(7): boxm(wh, s_+u_*4.6+t_*(-23+k*7.67), t_, .13, .18, gz+4, gz+9.7, 1.)

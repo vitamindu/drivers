@@ -1,12 +1,11 @@
 import { h, icon } from './dom.js'
-import * as store from './store.js'
 import { Auth } from './auth.js'
 import { Hud } from './hud.js'
 import { Input } from './input.js'
 import { settings as prefs, loadSettings, audioLevels, isTouch, rollWeather, WEATHER_NAMES } from './settings.js'
 import { applyResult, paintOf } from './profile.js'
 import { dialog, dialogOpen } from './overlay.js'
-import { title, nickname } from './screens/title.js'
+import { title, nickname, account } from './screens/title.js'
 import { hub } from './screens/hub.js'
 import { garage } from './screens/garage.js'
 import { setup } from './screens/setup.js'
@@ -16,7 +15,7 @@ import { versus, party } from './screens/versus.js'
 import { pause, results } from './screens/race.js'
 import { Versus } from './versus.js'
 
-const SCREENS = { title, nickname, hub, garage, setup, records, settings, pause, results, versus, party }
+const SCREENS = { title, nickname, account, hub, garage, setup, records, settings, pause, results, versus, party }
 
 export class App {
   racing = false      // a race exists (running, paused or just finished)
@@ -24,8 +23,7 @@ export class App {
   raceOver = false    // the finish event arrived
   #last = 0
 
-  constructor(engine, canvas, root, saved = {}) {
-    store.restore(saved.store)
+  constructor(engine, canvas, root) {
     loadSettings()
     this.engine = engine
     this.canvas = canvas
@@ -58,9 +56,6 @@ export class App {
     // Block pinch and double-tap zoom on iPad.
     for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false })
 
-    // A republish reloads open pages: keep the session, and the saves when storage is denied.
-    globalThis.claude?.hot?.snapshot?.(() => ({ session: this.auth.kind, store: store.persistent ? {} : store.dump() }))
-    this.resumeSession = saved.session
 
     this.applySettings()
     engine.showGarage({ paint: paintOf(this.auth.guestSave || {}) })
@@ -68,9 +63,12 @@ export class App {
     requestAnimationFrame(t => this.#loop(t))
   }
 
-  start() {
+  async start() {
+    // A room in the address (an invitation) is joined right after signing in.
+    this.invite = /^r[a-z0-9]{6}$/.exec(new URLSearchParams(location.search).get('room') || '')?.[0] || null
     this.show('title')
-    if (this.resumeSession === 'guest') { this.auth.loginGuest(); this.enter() }
+    await this.auth.connected
+    if (this.name === 'title' && this.auth.session && this.auth.open(this.auth.session) === 'ok') this.enter()
   }
 
   // ---- screens
@@ -101,11 +99,21 @@ export class App {
         body: `${g.nickname || '게스트'}님의 기록과 업그레이드, 크레딧을 이 계정에 합칩니다. 합친 뒤 게스트 기록은 이 브라우저에서 지워집니다.`,
         actions: [['가져오지 않기', false, 'ghost'], ['가져오기', true, 'primary']],
       })
-      if (auth.kind !== 'claude') return
+      if (auth.kind !== 'account') return
       yes ? auth.importGuest() : auth.declineGuest()
     }
     this.engine.setPaint(paintOf(auth.profile))
-    this.show(auth.profile.nickname ? 'hub' : 'nickname')
+    if (!auth.profile.nickname) return this.show('nickname')
+    this.home()
+  }
+
+  /** The main menu, or the party an invitation points to. */
+  home() {
+    if (!this.invite) return this.show('hub')
+    const room = this.invite
+    this.invite = null
+    history.replaceState(null, '', location.pathname)
+    this.show('versus', { room })
   }
 
   applySettings() {

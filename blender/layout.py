@@ -7,6 +7,7 @@ from scipy.ndimage import gaussian_filter1d, gaussian_filter, map_coordinates
 OUT = os.path.join(ROOT, 'public', 'assets'); os.makedirs(OUT, exist_ok=True)
 SUN_EL, SUN_AZ = math.radians(9), math.radians(215)
 # ------------------------------------------------------------------ centre line: polygon corners with fillet radius
+HALF, WALL = 11.5, 12.25                                 # drivable half width, max lateral of a car centre line check
 CORNERS = [(-925,-322,66), (-30,-322,800), (500,-232,260), (788,-300,60), (772,160,135), (400,45,140), (150,318,150), (-330,345,300), (-625,155,130), (-935,225,100), (-968,-15,420)]
 HEIGHTS = [(-700,-322,12), (-100,-322,12.5), (140,-295,17), (290,-268,20.5), (440,-245,21.5), (640,-262,22), (780,-285,24), (775,0,37), (715,115,43), (470,60,52), (300,150,60), (100,322,64), (-140,331,63), (-330,335,58), (-600,170,43), (-800,195,34), (-950,60,25), (-945,-190,15), (-860,-322,12)]
 START = (-690, -322)
@@ -54,7 +55,7 @@ def natural(x, y):
     ax, ay = x+400, y-300; al = -.839*ax-.545*ay; pe = .545*ax-.839*ay; vista = .86*np.exp(-(pe/(70+al.clip(0)*.12))**2)*sm(120, 300, al)*(1-sm(900, 1200, al)); hills = hills*(1-vista)      # valley opening the sunset view from the tunnel exit
     h = h + 9*sm(0, 22, d)*(1+.5*rock) + sm(30, 620, d)*(26*(1-.5*vista)+hills*(185+430*far)) + 6*fbm(x, y, 1/70, 5, 21)*sm(5, 80, d)
     crag = np.clip(fbm(x, y, 1/105, 4, 121, True, .55), 0, 1); h = h + 30*(crag**2)*(1-vista)*sm(60, 190, d)*(.35+.65*sm(-.15, .25, fbm(x, y, 1/260, 2, 131)))      # rocky ribs
-    h = h + 135*G2(x, y, -150, 345, 190, 130)             # tunnel mountain
+    h = h + 128*G2(x, y, -160, 345, 165, 130)             # tunnel mountain
     h = h + (56+9*fbm(x, y, 1/45, 3, 88))*G2(x, y, 585, -78, 92, 98)*sm(4, 60, d)   # village hill on the cape
     h = h + 9*G2(x, y, 838, -352, 36, 40)*sm(0, 14, d)    # lighthouse rock
     q = G2(x, y, QUAY[0], QUAY[1]+16, 105, 34)**.7; q = sm(.35, .8, q)*sm(-4, 6, d); return h*(1-q)+q*np.minimum(h, 2.6+.12*np.maximum(d, 0))
@@ -68,13 +69,14 @@ def latof(x, y, i): return (x-P[i, 0])*LN[i, 0]+(y-P[i, 1])*LN[i, 1]
 def ground(x, y):
     x = np.asarray(x, float); y = np.asarray(y, float); sh = x.shape; x = x.ravel(); y = y.ravel(); X = np.stack([x, y], 1); h = natural(x, y)
     d, i = opent.query(X, distance_upper_bound=400); ok = np.isfinite(d); i = OI[np.where(ok, i, 0)]
-    la = latof(x, y, i); d0 = d; pad = (la > 0) & ((i > N-22) | (i < 58)); d = np.where(pad, np.maximum(0, d-21.5), d)     # flat paddock left of the start line
-    rz = P[i, 2]+bank[i]*np.clip(la, -9, 9); rough = 1+.45*fbm(x, y, 1/28, 4, 33); ledge = fbm(x, y, 1/17, 3, 63)
-    up = rz-.38+np.maximum(0, d-11.5)*.95*rough+np.maximum(0, d-32)*1.1+np.clip((d-15)/10, 0, 1)*3.2*ledge; dn = rz-.38-np.maximum(0, d-11)*.62*rough
+    la = latof(x, y, i); d0 = d; pad = (la > 0) & ((i > N-22) | (i < 58)); d = np.where(pad, np.maximum(0, d-25.5), d)     # flat paddock left of the start line
+    rz = P[i, 2]+bank[i]*np.clip(la, -13, 13); rough = 1+.45*fbm(x, y, 1/28, 4, 33); ledge = fbm(x, y, 1/17, 3, 63)
+    up = rz-.38+np.maximum(0, d-15.5)*.95*rough+np.maximum(0, d-36)*1.1+np.clip((d-19)/10, 0, 1)*3.2*ledge; hh = np.clip(up-rz, 0, 400); up = up+np.clip((d-18)/12, 0, 1)*(1.5*np.sin(hh*.72+5*ledge+3*fbm(x, y, 1/60, 2, 91))+.9*np.sin(hh*1.63+x*.03))    # strata / benches
+    dn = rz-.38-np.maximum(0, d-15)*.62*rough
     h = np.where(ok, np.clip(h, dn, np.maximum(up, dn)), h)
     d2, j = tree.query(X, distance_upper_bound=60); ok2 = np.isfinite(d2); j = np.where(ok2, j, 0); along = np.minimum(j-tu[0], tu[1]-j)*DS
-    in_t = ok2 & TUN[j]; h = np.where(in_t, np.maximum(h, P[j, 2]+9.8+np.minimum(along, 30)*.7+1.2*rough-1.2-np.maximum(0, np.abs(latof(x, y, j))-10.8)*1.1), h)
-    onb = ok2 & BRI[j] & (d2 < 16); h = np.where(onb, np.minimum(h, P[j, 2]-.7), h)
+    in_t = ok2 & TUN[j]; h = np.where(in_t, np.maximum(h, P[j, 2]+10.6+np.minimum(along, 60)*.95*rough+np.clip(along/12, 0, 1)*1.6*ledge-np.maximum(0, np.abs(latof(x, y, j))-14.8)*1.1), h)
+    onb = ok2 & BRI[j] & (d2 < 20); h = np.where(onb, np.minimum(h, P[j, 2]-.7), h)
     return h.reshape(sh)
 CELL = 5.; x0, x1, y0, y1 = -1260, 1060, -640, 800
 gx = np.arange(x0, x1+.1, CELL); gy = np.arange(y0, y1+.1, CELL); FC = 60.; fx = np.arange(-5400, 5401, FC)
@@ -93,7 +95,7 @@ def sunvis(x, y, z):
     while d < 1900:
         hh = hsample(x+sd[0]*d, y+sd[1]*d); v = np.minimum(v, np.clip(.5+(z+.8+d*tanel-hh)/(d*.035+.4), 0, 1)); d *= 1.07; d += 1.5
     return v
-def at(i, lat, z): i = i % N; return P[i]+LN[i]*lat+np.array([0, 0, z+bank[i]*np.clip(lat, -9, 9)])
+def at(i, lat, z): i = i % N; return P[i]+LN[i]*lat+np.array([0, 0, z+bank[i]*np.clip(lat, -13, 13)])
 def runs(mask):
     d = np.diff(np.r_[0, mask.astype(int), 0]); return list(zip(np.where(d == 1)[0], np.where(d == -1)[0]))
 if __name__ == '__main__':

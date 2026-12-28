@@ -30,14 +30,14 @@ function fail(text, retry) {
 }
 
 let engine
-async function start(saved) {
+async function start() {
   try {
     msg.textContent = '엔진을 준비하고 있습니다'
     engine ||= await (await engineFactory())(canvas)
   } catch (e) {
     console.error(e)
     return e?.message === 'webgl' ? fail('이 브라우저에서는 3D 그래픽(WebGL2)을 쓸 수 없습니다. 하드웨어 가속을 켜거나 다른 브라우저로 열어 주세요')
-      : fail('게임을 시작하지 못했습니다', () => start(saved))
+      : fail('게임을 시작하지 못했습니다', () => start())
   }
   try {
     msg.textContent = '차량과 해안 서킷을 불러오는 중입니다'
@@ -48,17 +48,13 @@ async function start(saved) {
     })
   } catch (e) {
     console.error(e)
-    return fail('파일을 불러오지 못했습니다. 연결을 확인해 주세요', () => start(saved))
+    return fail('파일을 불러오지 못했습니다. 연결을 확인해 주세요', () => start())
   }
-  const app = new App(engine, canvas, document.getElementById('ui'), saved)
+  const app = new App(engine, canvas, document.getElementById('ui'))
   if (import.meta.env.DEV || __MOCK__) window.app = app
   app.start()
   boot.classList.add('out')
   setTimeout(() => boot.remove(), 700)
 }
 
-// State carried across a republish, when the host offers it. Never wait on it for long.
-let begun = false
-const once = data => { if (!begun) { begun = true; start(data && typeof data === 'object' ? data : {}) } }
-const hot = window.claude?.hot
-if (hot?.ready) { hot.ready(once); setTimeout(once, 1500) } else once(hot?.data)
+start()

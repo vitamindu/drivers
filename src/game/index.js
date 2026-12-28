@@ -46,7 +46,7 @@ class Engine {
     const tex = {}; const loadTex = async n => { const b = await (n.startsWith('foliage') || n === 'sky_storm' ? opt : get)(n + '.webp'); if (!b) return; const im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: n.startsWith('sky') ? 'flipY' : 'none' }); const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = n.endsWith('_c') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; tex[n] = t }
     const [car, lod, world, props, track, foliage, propsJson, sc] = await Promise.all([glb('car.glb'), glb('car_lod.glb'), glb('world.glb'), glb('props.glb', 1), js('track.json'), js('foliage.json', 1), js('props.json', 1), get('scatter.bin'), ...TEX.map(loadTex)])
     for (const g of [car, lod]) g.scene.traverse(o => { if (o.isMesh && !o.geometry.attributes.color) o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 4).fill(1), 4)) })
-    this.track = new Track(track); this.track.lengthKm = +(this.track.L / 1000).toFixed(2); this.carGltf = car; prog(.92); await new Promise(f => setTimeout(f, 0))
+    this.track = new Track(track); if (track.tunnelU) U.uTunU.value = track.tunnelU; this.track.lengthKm = +(this.track.L / 1000).toFixed(2); this.carGltf = car; prog(.92); await new Promise(f => setTimeout(f, 0))
     this.W = buildWorld({ tex, world, props, propsJson, track, foliage: foliage && tex.foliage_c && tex.foliage_n ? foliage : null, scatter: new Float32Array(sc) }, this.r); this.scene = this.W.scene; this.fx = new Effects(this.scene, this.W.sunDir)
     this.cars = []; for (let i = 0; i < 6; i++) { const v = new Vehicle(this.track, makeVisual(i ? lod : car, makeCarMaterials)); v.spec(); this.scene.add(v.vis.group); v.vis.group.visible = i === 0; if (i) { const R = RIVALS[i - 1]; v.name = R[0]; v.vis.setPaint({ color: R[1], metal: R[2], rough: R[3] }) } this.cars.push(v) } this.me = this.cars[0]; this.applyQ(); prog(.95)
     this.mode = 'garage'; this.place(); this.camera(0, true); try { await this.r.compileAsync(this.scene, this.cam) } catch { } this.frame(0); prog(1); this.last = performance.now(); if (!this.manual) requestAnimationFrame(this.loop); addEventListener('resize', () => this.resize())
@@ -71,7 +71,7 @@ class Engine {
     this.o = { mode: 'race', laps: 2, opponents: 5, difficulty: .5, assist: {}, ...o }; const n = this.o.mode === 'timeattack' ? 0 : clamp(this.o.opponents | 0, 0, 5), T = this.track; if (o.paint) this.setPaint(o.paint); this.me.spec(this.o.upgrades); this.fx.clear()
     const N = this.net = this.o.net || null; this.weather(this.o.weather || 'clear'); this.cars.forEach((c, i) => { c.id = c.net = null; c.gone = false; if (i && !N) { const R = RIVALS[i - 1]; c.name = R[0]; c.vis.setPaint({ color: R[1], metal: R[2], rough: R[3] }) } if (c.vis.tag) c.vis.tag.visible = false })
     if (N) { this.o.opponents = N.players.length - 1; let k = 1; this.grid = N.players.map(p => { if (p.me) { this.me.id = p.id; return this.me } const c = this.cars[k++]; c.id = p.id; c.name = p.name; c.rel = 0; c.net = () => N.state(p.id); c.vis.setPaint(p.paint); nameTag(c, p.name); return c }); this.me.spec() } else
-    this.grid = [...this.cars.slice(1, n + 1), this.me]; this.grid.forEach((c, i) => { c.reset(T.L - 9 - i * 9.5, i % 2 ? -2.9 : 2.9); c.skill = (.5 - i / 6) * .05; c.off = ((i * 1.7) % 3 - 1.5) * .9; c.done = 0; c.lv = 0 }); this.cars.forEach(c => c.vis.group.visible = this.grid.includes(c))
+    this.grid = [...this.cars.slice(1, n + 1), this.me]; this.grid.forEach((c, i) => { c.reset(T.L - 9 - i * 9.5, i % 2 ? -4 : 4); c.skill = (.5 - i / 6) * .05; c.off = ((i * 1.7) % 3 - 1.5) * 1.9; c.done = 0; c.lv = 0 }); this.cars.forEach(c => c.vis.group.visible = this.grid.includes(c))
     const h = this.hud; Object.assign(h, { state: 'intro', countdown: 0, lap: 1, laps: this.o.laps, position: this.grid.length, racers: this.grid.length, time: 0, lapTime: 0, bestLap: null, progress: 0, driftScore: 0, wrongWay: false }); h.map = this.grid.map(c => ({ x: 0, y: 0, player: c === this.me })); this.mode = 'race'; this.phase = 0; this.time = 0; this.lapStart = 0; this.lapN = 1; this.top = 0; this.dscore = 0; this.paused = false; this.wasN = false; this.camera(0, true)
   }
   restart() { if (!this.net) this.startRace(this.o) } pause() { if (this.net) return; this.paused = true; this.sound.update({ on: false, rpm: 0, throttle: 0, speed: 0, skid: 0, scrape: 0, rain: 0 }) } resume() { this.paused = false; this.last = performance.now() } cycleCamera() { this.camMode = (this.camMode + 1) % 3 }
@@ -121,7 +121,14 @@ class Engine {
       else { const f = md === 1 ? .55 : 2.1, y = md === 1 ? 1.24 : .62; const c2 = Math.cos(m.yaw), s2 = Math.sin(m.yaw); P.set(m.x + c2 * f, m.y + y + Math.sin(pt) * f, m.z + s2 * f); K.set(P.x + c2 * 10, P.y + Math.sin(pt) * 10 - (md === 1 ? .55 : 0), P.z + s2 * 10); fov = 66 + v * 13 + this.nk * 8; roll = -m.roll * .8 }
       P.x += n(37, 1) * jit; P.y += n(43, 4) * jit; P.z += n(31, 7) * jit; roll += -m.yr * v * .035 + n(29, 2) * jit * .25
     }
+    if (this.mode === 'race') { tmp.copy(P); this.keepInside(P); K.add(P).sub(tmp) }
     c.position.copy(P); c.up.set(0, 1, 0); c.lookAt(K); if (roll) c.rotateZ(roll); if (c.aspect < 1.4) fov *= 1.06; if (Math.abs(c.fov - fov) > .01) { c.fov = snap ? fov : lerp(c.fov, fov, 1 - Math.exp(-(dt || .016) * 8)); c.updateProjectionMatrix() } c.updateMatrixWorld()
+  }
+  /** No camera may pass the barrier: hold it inside the road edge, above the surface. */
+  keepInside(P) {
+    const T = this.track, q = T.project(P.x, P.z, this.me.p.i, this._ci ||= {}), lim = T.wall - .45, over = Math.abs(q.d) - lim
+    if (over > 0) { const sg = Math.sign(q.d); P.x -= Math.sin(q.yaw) * sg * over; P.z += Math.cos(q.yaw) * sg * over; q.d = sg * lim }
+    P.y = Math.max(P.y, T.height(q.s, q.d) + .3)
   }
   frame(dt) {
     const m = this.me, T = this.track; this.t += dt; if (this.mode === 'race') { if (!this.paused) { this.acc = Math.min(this.acc + dt, .1); const h = 1 / 120; while (this.acc >= h) { this.sim(h); this.acc -= h } this.updateHud(); this.grid.forEach(c => c.sync(dt)) } } else { m.finish(dt, 0); m.rpm = .13; m.steer = .55; m.sync(dt) }
