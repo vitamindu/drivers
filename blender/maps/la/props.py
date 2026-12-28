@@ -66,7 +66,7 @@ for k, u in enumerate(BB):                                # billboards 11 x 6.9 
     G.panel(-w, w, z0, z1, .76, signs, BB[(k+1) % 4]); q = G.F.pop(); G.F.append(q[::-1]); G.done(f'billboard{k}')
 FW = ((16,13,24,16), (24,13,32,16), (16,10,24,13), (24,10,32,13))
 for k, (a, b) in enumerate(((0, 1), (2, 3), (3, 1))):     # overhead freeway sign bridge, steel monotube
-    G = Geo(); X_ = 15.0
+    G = Geo(); X_ = 15.0+W_
     for sg in (1, -1): G.cyl((sg*X_, 0, -.6), (sg*X_, 0, 7.6), .30, .26, steel, 10); G.cyl((sg*X_, 0, 7.6), (sg*(X_-1.1), 0, 8.5), .26, .24, steel, 10)
     G.cyl((-X_+1.1, 0, 8.5), (X_-1.1, 0, 8.5), .24, .24, steel, 10)
     for x, u in ((-5.9, FW[a]), (5.9, FW[b])): G.box((x, -.36, 8.45), (4.85, .04, 1.83), steel); G.panel(x-4.8, x+4.8, 6.65, 10.25, -.41, signs, u); G.box((x, -1.25, 6.55), (4.5, .06, .05), steel); [G.box((x+q, -1.25, 6.68), (.45, .14, .07), dark) for q in (-2.6, 2.6)]; [G.cyl((x+q, -.3, 6.7), (x+q, -1.25, 6.55), .03, .03, steel, 4) for q in (-4, 0, 4)]
@@ -112,7 +112,7 @@ def car(name, col, L=4.6, W=1.82, H=1.42, hood=.30, trunk=.20, belt=.88, truck=F
     G.box((0, -h-.02, .42), (w*.86, .06, .07), chrome if fins or conv else dark); G.box((0, h+.02, .44), (w*.86, .06, .07), chrome if fins or conv else dark); G.done(name)
 car('car_sedan', (.55,.55,.53)); car('car_dark', (.02,.022,.03), 4.75, 1.88, 1.66, .24, .06, .98); car('car_classic', (.10,.38,.36), 5.3, 1.98, 1.38, .32, .27, .86, fins=True); car('car_conv', (.50,.03,.02), 4.7, 1.82, 1.3, .36, .24, .84, conv=True); car('car_pickup', (.52,.30,.07), 5.3, 1.95, 1.72, .24, .34, 1.0, truck=True)
 # ---- start gantry, spans the road along X; front (-Y) faces oncoming cars
-G = Geo(); X_ = 14.6
+G = Geo(); X_ = 14.6+W_
 for sg in (1, -1):
     for a, b in ((-.45,-.45), (.45,-.45), (.45,.45), (-.45,.45)): G.cyl((sg*X_+a, b, -.5), (sg*X_+a, b, 9.0), .07, .07, steel, 6)
     for k in range(8):
@@ -121,19 +121,19 @@ for sg in (1, -1):
     G.box((sg*X_, 0, .35), (.75, .75, .38), white); G.panel(sg*X_-.6, sg*X_+.6, 1.2, 6.0, -.53, signs, (8.2,.1,8.6,.3), dark)
 for y_ in (-.45, .45):
     for z in (6.35, 9.0): G.cyl((-X_-.45, y_, z), (X_+.45, y_, z), .07, .07, steel, 6)
-for k in range(28): x = -X_+k*1.043; s_ = 1 if k % 2 else -1; G.cyl((x, .45, 7.67-1.3*s_), (x+1.043, .45, 7.67+1.3*s_), .035, .035, steel, 3); G.cyl((x, -.45, 9.0), (x+1.043, .45, 9.0), .03, .03, steel, 3)
-G.panel(-11.5, 11.5, 6.75, 9.95, -.56, signs, (0,5.6,16,8), dark); G.panel(-11.5, 11.5, 6.0, 6.75, -.56, signs, (0,4,16,5.5), dark); G.add([(11.5, .56, 6.75), (-11.5, .56, 6.75), (-11.5, .56, 9.95), (11.5, .56, 9.95)], [(0,1,2,3)], signs, [(0, .35), (.5, .35), (.5, .5), (0, .5)]); G.add([(11.5, .53, 6.75), (-11.5, .53, 6.75), (-11.5, .53, 9.95), (11.5, .53, 9.95)], [(3,2,1,0)], dark)
+for k in range(28): TS = 2*X_/28; x = -X_+k*TS; s_ = 1 if k % 2 else -1; G.cyl((x, .45, 7.67-1.3*s_), (x+TS, .45, 7.67+1.3*s_), .035, .035, steel, 3); G.cyl((x, -.45, 9.0), (x+TS, .45, 9.0), .03, .03, steel, 3)
+G.panel(-13, 13, 6.75, 10.35, -.56, signs, (0,5.6,16,8), dark); G.panel(-13, 13, 6.0, 6.75, -.56, signs, (0,4,16,5.5), dark); G.add([(13, .56, 6.75), (-13, .56, 6.75), (-13, .56, 10.35), (13, .56, 10.35)], [(0,1,2,3)], signs, [(0, .35), (.5, .35), (.5, .5), (0, .5)]); G.add([(13, .53, 6.75), (-13, .53, 6.75), (-13, .53, 10.35), (13, .53, 10.35)], [(3,2,1,0)], dark)
 for k in range(5):
     x = (k-2)*1.15; G.box((x, -.75, 5.62), (.42, .10, .46), dark)
     for zz in (5.42, 5.84): G.cyl((x, -.84, zz), (x, -.90, zz), .155, .155, rlamp, 10, True); G.cyl((x, -.85, zz), (x, -1.0, zz+.0), .185, .185, dark, 10)
     G.cyl((x, -.7, 6.05), (x, -.5, 6.4), .04, .04, steel, 4)
-for x in np.linspace(-10, 10, 9): G.box((x, -.95, 10.22), (.32, .12, .16), dark); G.box((x, -1.06, 10.16), (.27, .015, .11), lamp); G.cyl((x, -.8, 10.1), (x, -.5, 9.1), .03, .03, steel, 4)
+for x in np.linspace(-10, 10, 9): G.box((x, -.95, 10.6), (.32, .12, .16), dark); G.box((x, -1.06, 10.54), (.27, .015, .11), lamp); G.cyl((x, -.8, 10.5), (x, -.5, 9.1), .03, .03, steel, 4)
 G.done('gantry')
 # ---- tyre stack 2.1 m wide
 G = Geo()
 for a in range(3):
     for k in range(3):
-        n = 6; prof = [(.31, .0), (.355, .11), (.31, .225), (.17, .205)]; m = [rubber, white, red][0 if k < 2 else 1+(a % 2)]; j = r.normal(0, .012, 2); V = [((a-1)*.70+j[0]+q*math.cos(t), j[1]+q*math.sin(t), k*.35+z*1.55) for t in np.linspace(0, 2*np.pi, n, endpoint=False) for q, z in prof[:3+(k == 2)]]; np_ = 3+(k == 2); G.add(V, [(i*np_+p, ((i+1) % n)*np_+p, ((i+1) % n)*np_+p+1, i*np_+p+1) for i in range(n) for p in range(np_-1)], m, None, True)
+        n = 5; prof = [(.33, .0), (.345, .225), (.17, .205)]; m = [rubber, white, red][0 if k < 2 else 1+(a % 2)]; j = r.normal(0, .012, 2); V = [((a-1)*.70+j[0]+q*math.cos(t), j[1]+q*math.sin(t), k*.35+z*1.55) for t in np.linspace(0, 2*np.pi, n, endpoint=False) for q, z in prof[:2+(k == 2)]]; np_ = 2+(k == 2); G.add(V, [(i*np_+p, ((i+1) % n)*np_+p, ((i+1) % n)*np_+p+1, i*np_+p+1) for i in range(n) for p in range(np_-1)], m, None, True)
 G.done('tyres')
 # ---- flag pole
 for k, m in enumerate((mat('ClothRed', (.50,.03,.03), rough=.9), mat('ClothBlue', (.03,.09,.26), rough=.9))):
@@ -185,62 +185,61 @@ rows_ = lambda i, l: at(i, l, 0)
 put('gantry', *P[2, :2], P[2, 2], face(-T[2]))
 for sg in (1, -1):                                        # chevrons, tyre walls and hoardings on the outside of the corners
     for a, b in runs((sg*K > 1/190) & ~TUN & ~BRI):
-        R = 1/np.abs(K[a:b]).max(); tight = R < 110; step = 5 if tight else 9
-        for i in range(a, b, step): p = P[i]-LN[i]*sg*14.6; d_ = -T[i]*.80+LN[i]*sg*.42; put('chevron_l' if sg > 0 else 'chevron_r', p[0], p[1], gz(*p[:2]), face(d_))
-        if tight:
-            for i in range(a+4, b-6): p = rows_(i, -sg*13.35); put('tyres', p[0], p[1], p[2]-.12, math.atan2(T[i, 1], T[i, 0]), 1.)
-for i0, sd_ in ((690, -1), (2040, -1)):                   # 100 / 50 boards before the braking corners
+        R = 1/np.abs(K[a:b]).max(); tight = R < 110; soft = R < 75; step = 5 if tight else 9
+        for i in range(a, b, step): p = P[i]-LN[i]*sg*(W_+14.6); d_ = -T[i]*.80+LN[i]*sg*.42; put('chevron_l' if sg > 0 else 'chevron_r', p[0], p[1], gz(*p[:2]), face(d_))
+        if soft:
+            for i in range(a+12, b-12): p = rows_(i, -sg*(W_+13.35)); put('tyres', p[0], p[1], p[2]-.12, math.atan2(T[i, 1], T[i, 0]), 1.)
+for i0, sd_ in ((796, -1), (1038, -1), (2234, -1)):                   # 100 / 50 boards before the braking corners
     for k, m in (('board100', 50), ('board50', 25)):
-        for sg in (1, -1): p = at(i0-m, sg*13.9, 0); put(k, p[0], p[1], gz(*p[:2]), face(-T[i0-m]))
+        for sg in (1, -1): p = wide(i0-m, sg*13.9, 0); put(k, p[0], p[1], gz(*p[:2]), face(-T[i0-m]))
 def fence(a, b, l, step=4, seq=None, off=0):
-    for n, i in enumerate(range(a, b, step)): k = ((n//3 if seq is None else n)+off) % 6; p = at(i, l, 0); put(f'banner{k}', p[0], p[1], p[2]-.22, face(-LN[i % N]*np.sign(l)))
-fence(N-22, N+60, -14.6, 4, 1); fence(706, 768, -15.6, 3, 1, 2); fence(1640, 1700, 13.9, 4, 1, 1); fence(2046, 2106, -15.6, 3, 1); fence(880, 985, -15.6, 4, None, 3)
-def side(k, i, l, turn=.36): p = P[i % N]+LN[i % N]*l; put(k, p[0], p[1], gz(*p[:2]), face(-T[i % N]*.93-LN[i % N]*np.sign(l)*turn))
-for k, i, l in ((3, 185, -25), (1, 345, -26), (2, 640, 21), (0, 775, 23), (3, 1002, -23), (1, 1150, 24), (0, 1262, -24), (2, 1570, 25), (0, 1700, -25), (1, 1905, 26), (3, 2012, -24), (2, 2110, -26)): side(f'billboard{k}', i, l)
-for k, i in ((1, 372), (0, 1592), (2, 1880), (1, 1200)): put(f'freeway{k}', *P[i, :2], P[i, 2]-.05, face(-T[i]))
+    for n, i in enumerate(range(a, b, step)): k = ((n//3 if seq is None else n)+off) % 3; p = wide(i, l, 0); put(f'banner{k}', p[0], p[1], p[2]-.22, face(-LN[i % N]*np.sign(l)))
+fence(N-22, N+60, -14.6, 4, 1); fence(352, 366, -15.6, 3, 1, 2); fence(384, 402, -15.6, 3, 1, 1); fence(1560, 1668, -15.8, 4, 1, 1); fence(664, 720, -15.6, 4, None, 3); fence(2568, 2620, -15.8, 3, 1)
+def side(k, i, l, turn=.36): p = wide(i, l, 0); put(k, p[0], p[1], gz(*p[:2]), face(-T[i % N]*.93-LN[i % N]*np.sign(l)*turn))
+for k, i, l in ((3, 268, 25), (2, 640, 22), (0, 905, 23), (1, 1150, -24), (3, 1440, 24), (0, 1532, -24), (2, 1942, 25), (1, 2150, -25), (0, 2300, -25), (3, 2424, 24), (2, 2546, 26)): side(f'billboard{k}', i, l)
+for k, i in ((1, 668), (0, 1412), (0, 2410)): put(f'freeway{k}', *P[i, :2], P[i, 2]-.05, face(-T[i]))
 for q in landmarks.CROSS:                                 # signals at the far side of each cross street, both directions of view
-    p = at(q+5, 15.0, 0); put('traffic', p[0], p[1], p[2]-.1, face(-LN[q % N]))
-CARS = ['car_sedan', 'car_dark', 'car_classic', 'car_conv', 'car_pickup']; WGT = [.34, .27, .15, .11, .13]
-i = N-84.
-while i < N+366:                                          # parked nose to tail along the boulevard
-    if all(abs(i-q) > 6.5 and abs(i-N-q) > 6.5 for q in landmarks.CROSS) and not 8 < i-N < 20 and r.random() < .62: f_ = i-int(i); p = at(int(i), 14.55, -.11); put(r.choice(CARS, p=WGT), p[0]+T[int(i) % N, 0]*f_*DS, p[1]+T[int(i) % N, 1]*f_*DS, p[2], face(T[int(i) % N])+r.normal(0, .015))
+    p = wide(q+5, 15.0, 0); put('traffic', p[0], p[1], p[2]-.1, face(-LN[q % N]))
+CARS = ['car_sedan', 'car_dark', 'car_classic', 'car_pickup']; WGT = [.37, .29, .19, .15]
+i = N+BLV[0]+4.
+while i < N+BLV[1]-3:                                          # parked nose to tail along the boulevard
+    if all(abs(i-q) > 6.5 and abs(i-N-q) > 6.5 for q in landmarks.CROSS) and not -14 < i-N < 44 and r.random() < .62: f_ = i-int(i); p = wide(int(i), 14.55, -.11); put(r.choice(CARS, p=WGT), p[0]+T[int(i) % N, 0]*f_*DS, p[1]+T[int(i) % N, 1]*f_*DS, p[2], face(T[int(i) % N])+r.normal(0, .015))
     i += r.uniform(3.0, 3.7)
-for a, l, n, st, tn in ((108, -34, 9, 1.6, 1), (237, -42.5, 11, 1.6, 1), (1980, -33, 0, 1.6, 1)):      # lots of the diner and the motel
-    for k in range(n):
-        if r.random() < .75: ii = a+k*st+(10 if a == 108 and k > 4 else 0); p = at(int(ii), l+10.5 if a == 108 else l+12.5, 0); put(r.choice(CARS, p=WGT), p[0]+T[int(ii), 0]*(ii % 1)*DS, p[1], P[int(ii), 2]-.18, face(LN[int(ii)])+r.normal(0, .03)+math.pi*(r.random() < .5))
-for i in list(range(N-86, N+376, 16)): p = at(i, -14.5, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i % N]))     # street lamps on the sea side, arm over the road
-for i in list(range(br[1]+6, 690, 17))+list(range(1888, 2050, 17)): p = at(i, -14.9, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i]))
-for k in range(12): i = N-24+k*7; p = at(i, -15.6, 0); put(f'flag{k % 2}', p[0], p[1], gz(*p[:2]), r.normal(0, .12)+.25)
-for i in list(np.arange(N+9.5, N+19, 2.4))+list(range(N+24, N+60, 9))+[N-20, N-8, N+4]: p = at(int(i), 16.4+r.uniform(0, .5), 0); put(f'crowd{r.integers(2)}', p[0], p[1], p[2]+.03, face(-LN[int(i) % N]))
-for i in range(712, 762, 7): p = P[i]-LN[i]*(18.5+r.uniform(0, 2)); put(f'crowd{r.integers(2)}', p[0], p[1], gz(*p[:2]), face(LN[i]))
+for x, y, z, nx_, ny_ in INFO['lots']:                     # lots of the diner and the motel
+    if r.random() < .72: put(r.choice(CARS, p=WGT), x, y, z+.03, face((nx_, ny_))+r.normal(0, .03)+math.pi*(r.random() < .5))
+for i in list(range(BLV[0]+N+2, N+BLV[1]+4, 16)): p = wide(i, -14.5, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i % N]))     # street lamps on the sea side, arm over the road
+for i in list(range(210, br[0]-4, 17))+list(range(br[1]+6, br[1]+90, 17))+list(range(CITY[0]-20, CITY[1]+20, 17)): p = wide(i, -14.9, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i]))
+for k in range(12): i = N-24+k*7; p = wide(i, -15.6, 0); put(f'flag{k*0}', p[0], p[1], gz(*p[:2]), r.normal(0, .12)+.25)
+for i in list(np.arange(N+9.5, N+19, 2.4))+list(range(N+24, N+60, 9))+[N-20, N-8, N+4]: p = wide(int(i), 16.4+r.uniform(0, .5), 0); put(f'crowd{0*r.integers(2)}', p[0], p[1], p[2]+.03, face(-LN[int(i) % N]))
+for i in range(354, 402, 6): p = P[i]-LN[i]*(W_+18.5+r.uniform(0, 2)); put(f'crowd{0*r.integers(2)}', p[0], p[1], gz(*p[:2]), face(LN[i]))
 for x, y, z, a in INFO['poles']: put('powerpole', x, y, z-.05, a+math.pi/2)
-for k, i in enumerate(range(N-70, N+350, 52)):            # beach: lifeguard towers and umbrellas on the outer sand
-    y = float(np.interp(0, *(lambda q: (q[1][::1], q[0]))((np.linspace(-640, -380, 200), inland(np.full(200, P[i % N, 0]), np.linspace(-640, -380, 200)))))); x = P[i % N, 0]; put('lifeguard', x, y+24, gz(x, y+24), face((0, -1)))
-    for _ in range(11): x_, y_ = x+r.normal(25, 24), y+r.uniform(9, 34); put(f'umbrella{r.integers(2)}', x_, y_, gz(x_, y_), r.uniform(0, 6.28), r.uniform(.9, 1.1))
+for k, x in enumerate(np.arange(-860, -40, 88.)):            # beach: lifeguard towers and umbrellas on the outer sand
+    y = float(np.interp(0, *(lambda q: (q[1][::1], q[0]))((np.linspace(-640, -400, 200), inland(np.full(200, x), np.linspace(-640, -400, 200)))))); put('lifeguard', x, y+24, gz(x, y+24), face((0, -1)))
+    for _ in range(11): x_, y_ = x+r.normal(25, 24), y+r.uniform(9, 52); put(f'umbrella{0*r.integers(2)}', x_, y_, gz(x_, y_), r.uniform(0, 6.28), r.uniform(.9, 1.1))
 for (x, y0_) in INFO['piers']:                            # moored boats
     for n, y in enumerate(np.arange(y0_-9, y0_-47, -5.2)):
         for sg in (1, -1):
             if r.random() < .22: continue
-            k = r.choice(['sailboat0', 'sailboat1', 'fishingboat'], p=[.45, .33, .22]); L = {'sailboat0': 9.5, 'sailboat1': 8.2, 'sailboat2': 10.5, 'fishingboat': 5.6}[k]; bx = x+sg*(1.6+L*.55)
+            k = r.choice(['sailboat0', 'fishingboat'], p=[.75, .25]); L = {'sailboat0': 9.5, 'sailboat1': 8.2, 'sailboat2': 10.5, 'fishingboat': 5.6}[k]; bx = x+sg*(1.6+L*.55)
             if inland(np.array([bx+sg*L/2]), np.array([y]))[0] < -4: put(k, bx, y+r.normal(0, .15), 0, face((-sg, r.normal(0, .03))), 1., 1.)
-for x, y, yaw, sc in ((-900, -700, 1.2, 1.), (-620, -820, 1.5, 1.15), (-300, -680, 1.7, 1.), (330, -470, 1.6, .95), (640, -620, 1.1, 1.05), (240, -205, 2.4, .8), (1010, -230, .3, 1.), (1090, 120, -.4, 1.1), (470, -930, 1.9, 1.2)): put('yacht', x, y, 0, yaw, sc, 1.)
+for x, y, yaw, sc in ((-900, -700, 1.2, 1.), (-620, -820, 1.5, 1.15), (-300, -680, 1.7, 1.), (330, -470, 1.6, .95), (640, -620, 1.1, 1.05), (262, -212, 2.4, .8), (560, -600, .3, 1.), (150, -640, -.4, 1.1), (470, -930, 1.9, 1.2)): put('yacht', x, y, 0, yaw, sc, 1.)
 nr = 0; slope = np.hypot(*np.gradient(fields()[0], CELL)); T0 = tree                                      # rocks: scree at the foot of cuts, shoreline boulders, scattered on slopes
 kt = cKDTree(KO[:, :2])
 def rock(x, y, sc, k=None, sink=.12):
     z = gz(x, y); d, i = kt.query([x, y])
-    if not np.isfinite(z) or d < KO[i, 2]+1 or tree.query([x, y])[0] < 14.8+sc*1.8: return 0
+    if not np.isfinite(z) or d < KO[i, 2]+1 or tree.query([x, y])[0] < W_+14.8+sc*1.8: return 0
     put(f'rock{r.integers(3) if k is None else k}', x, y, z-sink*sc, r.uniform(0, 6.28), sc); return 1
 for _ in range(9000):
-    i = r.integers(0, N); l = r.choice([-1, 1])*(15.6+r.exponential(7)); x, y = P[i, :2]+LN[i, :2]*l; z = float(smp(fields()[0], [x], [y])[0]); sl = float(smp(slope, [x], [y])[0])
+    i = r.integers(0, N); l = r.choice([-1, 1])*(W_+15.6+r.exponential(7)); x, y = P[i, :2]+LN[i, :2]*l; z = float(smp(fields()[0], [x], [y])[0]); sl = float(smp(slope, [x], [y])[0])
     if BRI[i] or TUN[i] or z < .5 or nr >= 330 or sl > 1.15 or r.random() > np.clip((sl-.32)*2.2, .02, 1): continue
-    nr += rock(x, y, r.uniform(.25, .75) if abs(l) < 19 else r.uniform(.4, 1.9))
+    nr += rock(x, y, r.uniform(.25, .75) if abs(l) < W_+19 else r.uniform(.4, 1.9))
 ns = 0
 for _ in range(9000):
-    x, y = r.uniform(390, 940), r.uniform(-460, 60); d_ = inland(np.array([x]), np.array([y]))[0]
-    if ns >= 170 or not -9 < d_ < 5 or x < 390: continue
+    x, y = r.uniform(330, 1100), r.uniform(-540, -60); d_ = inland(np.array([x]), np.array([y]))[0]
+    if ns >= 170 or not -9 < d_ < 5 or tree.query((x, y))[0] > 330: continue
     ns += rock(x, y, r.uniform(.8, 3.6), None, .35)
 print('rocks', nr, ns)
-pal_write()
+pal_write(); [PROTO.pop(k) and J.pop(k) for k in list(PROTO) if not J[k]]
 for o in PROTO.values(): o.data.validate()
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in PROTO.values()]
 for im in [i for i in bpy.data.images if i.name[:3] != 'pal']: im.file_format = 'WEBP'

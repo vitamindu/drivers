@@ -10,4 +10,4 @@ for i in range(0, N, 100): d.text(pt(*(P[i, :2]+LN[i, :2]*-28)), str(i), fill=(0
 for i in range(0, H.shape[0], 24):
     for j in range(0, H.shape[1], 24): d.text(pt(gx[i], gy[j]), str(int(H[i, j])), fill=(90, 20, 90))
 im.save(os.environ['SHOTS']+'/map.png'); shade(FH, FC, 5).save(os.environ['SHOTS']+'/far.png')
-for i in list(range(0, N, 90)): print(i, P[i].round(), 'L', [int(v) for v in ground(*np.array([(P[i]+LN[i]*l)[:2] for l in (20, 40, 60, 90, 130)]).T)], 'R', [int(v) for v in ground(*np.array([(P[i]-LN[i]*l)[:2] for l in (20, 40, 60, 90, 130)]).T)])
+for i in list(range(0, N, 60)): print(i, P[i].round(), 'L', [int(v) for v in ground(*np.array([(P[i]+LN[i]*l)[:2] for l in (20, 40, 60, 90, 130)]).T)], 'R', [int(v) for v in ground(*np.array([(P[i]-LN[i]*l)[:2] for l in (20, 40, 60, 90, 130)]).T)])

@@ -90,17 +90,17 @@ def theatre(f, W=19., Ht=18.3):
     [f.bar('steel', (c+k*4, .2, 12), (c+k*4, 3.9, z1), .09) for k in (-1, 1)]; blade(f, 'blade0', W-1.4, .3, 1.9, 7.2, 19.4); f.box('bulb', W-1.7, W-1.1, .9, 1.7, 19.4, 20.0); f.poly('red', [(2, 4.6, .05), (W-2, 4.6, .05), (W-2, 0, .06), (2, 0, .06)]); keep(f, 0, W, -d, 5)
 def strip(m, a, b, prof, uvs=None, sw=None, step=2, flat=False):
     """ribbon along the track between samples a and b; prof [(lateral, height)] from left to right seen in driving direction"""
-    pr = sorted(prof, reverse=True) if not flat else prof
+    pr = [(l+math.copysign(W_, l)*(abs(l) > 10), h) for l, h in prof]; pr = sorted(pr, reverse=True) if not flat else pr
     for i in range(a, b, step):
         j = min(i+step, b)
         for (l0, h0), (l1, h1) in zip(pr, pr[1:]):
             p = [at(i, l1, h1), at(j, l1, h1), at(j, l0, h0), at(i, l0, h0)]; uv = [suv(sw)]*4 if sw else [(i*DS/uvs, l1/3), (j*DS/uvs, l1/3), (j*DS/uvs, l0/3), (i*DS/uvs, l0/3)]; BT.poly(MT[m], p, uv, [.9]*4)
 def road_fr(i, lat, z=0.):
     """frame facing the road at sample i; lateral > 0 = left side"""
-    p = at(i, lat, 0); return Fr(p, T[i % N]*(1 if lat > 0 else -1), P[i % N, 2]+z)
-CROSS = [N-46, 70, 160, 250, 330]                         # cross streets
+    p = wide(i, lat, 0); return Fr(p, T[i % N]*(1 if lat > 0 else -1), P[i % N, 2]+z)
+CROSS = [N-42, 58, 106]; THEATRE = (7, 21)                         # cross streets
 def boulevard():
-    a0, a1 = N-90, N+368; st = 'star'
+    a0, a1 = N+BLV[0], N+BLV[1]+1; st = 'star'
     strip('la', a0, a1, [(15.6, -.12), (13.6, -.11)], sw='asphalt', step=4); strip(st, a0, a1, [(20.7, .06), (15.75, .03)], 6., step=3); strip('la', a0, a1, [(15.75, .03), (15.6, .03), (15.59, -.12)], sw='concrete', step=4)
     order = []; last = None; s_ = a0+2; k_ = 0; sg = 0; tall = 0
     free = True
@@ -114,16 +114,18 @@ def boulevard():
         w = rem/max(1, round(rem/w)); f = road_fr(int(s_), 20.7); f.o = f.o+f.t*(s_-int(s_))*DS; 
         while not order: order = [q for q in r.permutation(11) if True]; order = order if order[0] != last else order[1:]+order[:1]
         k = int(order.pop()); last = k; rel = s_-N; fl = 0
-        if (rel < -12 or 19 <= rel < 24 or rel > 336) and r.random() < .75: fl = int(r.integers(1, 4))
-        elif rel > 270 and r.random() < .3: fl = 1                # low shops keep the sign on the hill in sight
+        if (rel < -12 or 19 <= rel < 24) and r.random() < .75: fl = int(r.integers(1, 4))
+        elif rel > 128 and r.random() < .4: fl = 1                # low shops keep the sign on the hill in sight
         sign = None if k in (1, 7, 10) or r.random() < .2 else sg % 8; sg += sign is not None
         shopb(f, w, k, fl, 'deco' if k in (1, 5, 7, 0) else 'hotel', sign=sign, h=6.3*r.uniform(.92, 1.03), aw=r.choice(['red', 'teal', 'green', 'navy', 'orange']) if k in (0, 4, 6, 8) and r.random() < .7 else None, flag=int(r.random() < .09), mural=free and r.random() < .35); free = False; keep(f, 0, w, -16, 2); s_ += w/DS
     # sea side: paved park walk on the bluff, balustrade
-    strip('la', N-58, N+376, [(-14.2, -.06), (-19.5, -.06)], sw='sand', step=6); strip('la', N-58, N+376, [(-21.6, .55), (-21.9, .55)], sw='concrete', step=6)
-    for i in range(N-58, N+376, 3): p = at(i, -21.75, 0); Fr(p, T[i % N], P[i % N, 2]).box('concrete', -.14, .14, -.14, .14, -.4, .55, 'ut')
+    for u, w in ((a0, N+MOT-1), (N+MOT+22, a1-2)):
+        strip('la', u, w, [(-14.2, -.06), (-19.5, -.06)], sw='sand', step=6); strip('la', u, w, [(-21.6, .55), (-21.9, .55)], sw='concrete', step=6)
+        for i in range(u, w, 3): p = wide(i, -21.75, 0); Fr(p, T[i % N], P[i % N, 2]).box('concrete', -.14, .14, -.14, .14, -.4, .55, 'ut')
+def lot(f, l0, d, n, st=3.3): INFO.setdefault('lots', []).extend([[*map(float, f.p(l0+k*st, d, 0)), *map(float, f.n[:2])] for k in range(n)])
 def diner(f):
     """googie coffee shop: folded roof, glass front, pylon"""
-    f.poly('asphalt', [(-8, 15, .02), (32, 15, .02), (32, -3, .02), (-8, -3, .02)]); W = 22; keep(f, -8, 32, -14, 15)
+    f.poly('asphalt', [(-8, 15, .02), (32, 15, .02), (32, -3, .02), (-8, -3, .02)]); W = 22; keep(f, -8, 32, -14, 15); lot(f, -5, 11, 9)
     for i in range(3): f.cell('s9', W*i/3, W*(i+1)/3, 0, 3.4, 0, 0, .72, .0, .52)
     for g, w in ((f.sub(W, 0, 1), 11), (f.sub(0, -11, -1), 11)): [g.cell('s9', w*i/2, w*(i+1)/2, 0, 3.4, 0, 0, .70, 0, .52) for i in range(2)]
     f.poly('stone', [(W, -11, 0), (0, -11, 0), (0, -11, 4), (W, -11, 4)])
@@ -135,7 +137,7 @@ def diner(f):
     f.box('black', 25.2, 33.4, 7.1, 7.6, 9.2, 11.1, 'fb'); f.cell('n1', 25.2, 33.4, 9.2, 11.1, 7.62); g = f.sub(33.4, 7.08, 2); g.cell('n1', 0, 8.2, 9.2, 11.1, 0.)
     for a in np.linspace(0, math.pi, 6)[:-1]: [f.bar('neony', (29.4-1.7*math.cos(a)*(1+.4*e), 7.35, 13.8-1.7*math.sin(a)), (29.4+1.7*math.cos(a)*(1+.4*e), 7.35, 13.8+1.7*math.sin(a)), .12) for e in (0,)]
 def motel(f):
-    f.poly('asphalt', [(-6, 17, .02), (40, 17, .02), (40, -2, .02), (-6, -2, .02)]); keep(f, -6, 40, -12, 17); W = 36
+    f.poly('asphalt', [(-6, 17, .02), (40, 17, .02), (40, -2, .02), (-6, -2, .02)]); keep(f, -6, 40, -12, 17); W = 36; lot(f, -3, 12.5, 11)
     for i in range(6): [f.cell('hotel', W*i/6, W*(i+1)/6, h, h+3.1, -1.6, 0, 1, c, c+.5) for h, c in ((0, 0), (3.1, .5))]
     f.box('pink', 0, W, -11, -1.6, 6.2, 6.5, 'fu', top='roof'); [g.cell('s11', 0, 9.4, 0, 6.5, 0) for g in (f.sub(W, -1.6, 1), f.sub(0, -11, -1))]
     f.box('concrete', 0, W, -1.6, .2, 2.95, 3.15, 'b'); f.box('teal', -.4, W+.4, -1.6, .9, 6.2, 6.55, 'b'); [f.box('white', x, x+.14, .0, .14, 0, 6.2, 'ut') for x in np.linspace(0, W-.14, 13)]; f.box('white', 0, W, .1, .16, 3.95, 4.05); [f.box('teal', x, x+.04, .11, .15, 3.15, 3.95, 'ut') for x in np.arange(.5, W, .75)]
@@ -174,7 +176,7 @@ def letter(ch):
     if ch == 'D': return ring(.70, 0, 1), .70
     if ch == 'Y': return [b(.28, 0, .28+s, .45), [(.28, .45), (.47, .45), (.20, 1), (0, 1)], [(.28, .45), (.47, .45), (.75, 1), (.55, 1)]], .75
     if ch == 'W': return [[(.17, 0), (.33, 0), (.18, 1), (0, 1)], [(.17, 0), (.33, 0), (.56, .80), (.42, .80)], [(.65, 0), (.81, 0), (.56, .80), (.42, .80)], [(.65, 0), (.81, 0), (.98, 1), (.80, 1)]], .98
-def sign(TZ, S_=25.5, z0=110., z1=98.):
+def sign(TZ, S_=25.5, z0=138., z1=127.):
     v = 0; L = []; TXT = 'HOLLYWOOD'; gap = .16*S_; wd = [letter(c)[1]*S_ for c in TXT]; tot = sum(wd)+gap*8; v = -tot/2-4; dz = [0, 1.2, 2.2, 1.4, -.6, -.2, 1.8, 2.6, .6]; us = np.arange(38, 92, 1.); U = []
     for i, (ch, w) in enumerate(zip(TXT, wd)):
         c = v+w/2; zt = z0+(z1-z0)*i/8+dz[i]; p = SIGN_C+SIGN_U*c; U.append(us[np.argmin(np.abs(TZ(p[0]+SIGN_D[0]*us, p[1]+SIGN_D[1]*us)-zt))]); L.append((ch, c, w, zt)); v += w+gap
@@ -208,23 +210,23 @@ def observatory():
     f.box('white', 88, 90.4, 1, 3.4, .3, 2.2, 'u'); f.cyl('white', 89.2, 2.2, .9, .35, 2.2, 13.5, 6); f.cyl('bronze', 89.2, 2.2, .5, .5, 13.5, 14.3, 8); keep(f, -8, 100, -38, 12, 7); INFO['observatory'] = [x, y, z]
 # ------------------------------------------------------------------ coast
 def pier(TZ):
-    x = 22.; ys = np.linspace(-360, -620, 261); ye = float(ys[np.where(inland(np.full(261, x), ys) < 0)[0][0]]); f = Fr((x-9, -372), (1, 0), 6.2); L0, L1 = 0, 372+ye-200; Z = 0       # d grows seawards (towards -y)
-    y1 = 372+(-ye)*0; D1 = -372-(ye-215); f.box('deck', 0, 18, 0, D1, -.5, 0, ''); f.box('deck', -26, 60, D1-105, D1-18, -.5, .02); INFO['pier'] = [x, ye, -372-D1]; PL_ = (D1-105, D1-18)
-    for d in np.arange(22, D1, 9.): [f.box('wood', l, l+.45, d, d+.45, -7.5-6, -.5, 'ut') for l in (.6, 8.7, 17)]
-    for d in np.arange(PL_[0]+1, PL_[1], 12.): [f.box('wood', l, l+.45, d, d+.45, -7.5-9, -.5, 'ut') for l in np.arange(-25, 60, 12)]
+    x = 14.; j0 = near(x, -420); Y0 = float(P[j0, 1])-EDGE-2.2; Z0 = float(P[j0, 2])-.25; ys = np.linspace(-420, -680, 261); ye = float(ys[np.where(inland(np.full(261, x), ys) < 0)[0][0]]); f = Fr((x-9, Y0), (1, 0), Z0)       # d grows seawards (towards -y)
+    D1 = Y0-(ye-127); f.box('deck', 0, 18, 0, D1, -.5, 0, ''); f.box('deck', -26, 60, D1-105, D1-18, -.5, .02); INFO['pier'] = [x, ye, Y0-D1]; PL_ = (D1-105, D1-18)
+    for d in np.arange(22, D1, 9.): [f.box('wood', l, l+.45, d, d+.45, -7.5-9, -.5, 'ut') for l in (.6, 8.7, 17)]
+    for d in np.arange(PL_[0]+1, PL_[1], 12.): [f.box('wood', l, l+.45, d, d+.45, -7.5-12, -.5, 'ut') for l in np.arange(-25, 60, 12)]
     for a, b, c, d in ((0, .08, 0, PL_[0]), (17.92, 18, 0, PL_[0]), (-26, -25.9, *PL_), (59.9, 60, *PL_), (-26, 60, PL_[1]-.08, PL_[1]), (-26, 0, PL_[0], PL_[0]+.08)): [f.box('white', a, b, c, d, h, h+.09, 'u') for h in (.55, 1.05)]; n = int(max(b-a, d-c)/3); [f.box('white', a+(b-a)*i/n, a+(b-a)*i/n+.1, c+(d-c)*i/n, c+(d-c)*i/n+.1, 0, 1.05, 'ut') for i in range(n)]
     # entrance arch, arcade halls, carousel house
-    [f.box('teal', l, l+.7, 6, 6.7, 0, 8, 'u') for l in (.2, 17.1)]; f.box('teal', 0, 18, 5.9, 6.8, 7, 9.2); f.cell('marq2', 1.5, 16.5, 7.1, 9.1, 6.82); f.sub(16.5, 5.88, 2).cell('marq2', 0, 15, 7.1, 9.1, 0)
+    [f.box('teal', l, l+.7, 6, 6.7, 0, 8, 'u') for l in (.2, 17.1)]; f.box('teal', 0, 18, 5.9, 6.8, 7, 9.2); f.cell('n5', 3, 15, 7.1, 9.1, 6.82); f.sub(15, 5.88, 2).cell('n5', 0, 12, 7.1, 9.1, 0)
     for l0, l1, d0, d1, h, c in ((-24, -2, PL_[0]+4, PL_[0]+22, 7, 'cream'), (30, 56, PL_[0]+4, PL_[0]+20, 6, 'mint'), (-22, -4, PL_[0]+62, PL_[0]+80, 6, 'pink')):
         f.box(c, l0, l1, d0, d1, 0, h, 'ut'); m = (l0+l1)/2; e = .8; f.poly('red' if c != 'mint' else 'blue', [(l0-e, d1+e, h), (l1+e, d1+e, h), (m, (d0+d1)/2, h+4.5)]); f.poly('white', [(l1+e, d1+e, h), (l1+e, d0-e, h), (m, (d0+d1)/2, h+4.5)]); f.poly('red' if c != 'mint' else 'blue', [(l1+e, d0-e, h), (l0-e, d0-e, h), (m, (d0+d1)/2, h+4.5)]); f.poly('white', [(l0-e, d0-e, h), (l0-e, d1+e, h), (m, (d0+d1)/2, h+4.5)])
         for g, L_ in ((f.sub(l1, d0, 2), l1-l0), (f.sub(l0, d0, -1), d1-d0), (f.sub(l1, d1, 1), d1-d0), (f.sub(l0, d1, 0), l1-l0)): n = max(2, int(L_/6)); [g.cell('s9', L_*i/n+.3, L_*(i+1)/n-.3, .3, h*.7, .05, 0, .70, .1, .45) for i in range(n)]
     # ferris wheel, facing the boulevard
-    c = np.array([x+24, -372-(PL_[0]+PL_[1])/2-6]); w = np.array([-.80, .60]); t = np.array([-w[1], w[0]]); g = Fr(c, t, 6.2); R_ = 19.; hz = 23.; n = 20; C6 = ['red', 'yellow', 'blue', 'green', 'orange', 'white']; A = [2*math.pi*i/n for i in range(n)]; q = lambda a, rr, d: (rr*math.cos(a), d, hz+rr*math.sin(a))
+    c = np.array([x+24, Y0-PL_[0]-34]); w = np.array([-.80, .60]); t = np.array([-w[1], w[0]]); g = Fr(c, t, Z0); R_ = 19.; hz = 23.; n = 20; C6 = ['red', 'yellow', 'blue', 'green', 'orange', 'white']; A = [2*math.pi*i/n for i in range(n)]; q = lambda a, rr, d: (rr*math.cos(a), d, hz+rr*math.sin(a))
     for sd_ in (-1.3, 1.3):
         for i, a in enumerate(A): g.bar('white', q(a, R_, sd_), q(A[(i+1) % n], R_, sd_), .30); g.bar(['neonp', 'neonb', 'neony', 'neong'][i//5] if sd_ > 0 else 'white', q(a, 1, sd_), q(a, R_, sd_), .16); g.bar('white', q(a, R_*.62, sd_), q(A[(i+1) % n], R_*.62, sd_), .14)
         [g.bar('white', (0, sd_*1.6, hz), (k*9, sd_*2.6, 0), .8) for k in (-1, 1)]
     for i, a in enumerate(A): l, d, h = q(a, R_, 0); g.bar('steel', (l, -1.3, h), (l, 1.3, h), .15); g.cyl(C6[i % 6], l, 0, .5, 1.05, h-2.3, h-1.1, 8); g.cyl(C6[i % 6], l, 0, 1.15, .1, h-.6, h+.1, 8, 0, False)
-    g.cyl('red', 0, 0, .1, .1, hz-1, hz+1, 6); INFO['wheel'] = [*c.tolist(), 6.2+hz]
+    g.cyl('red', 0, 0, .1, .1, hz-1, hz+1, 6); INFO['wheel'] = [*c.tolist(), Z0+hz]
     # coaster around the deck
     pts = []
     for k in range(72): a = 2*math.pi*k/72; pts.append((17+34*math.cos(a)*(1+.10*math.cos(3*a)), PL_[0]+46+30*math.sin(a), 7+4.5*math.sin(2*a+1)+2.5*math.sin(3*a)))
@@ -232,11 +234,11 @@ def pier(TZ):
         a, b = pts[k], pts[(k+1) % 72]; f.bar('yellow', a, b, .55)
         if k % 3 == 0: f.bar('white', (a[0], a[1], 0), a, .22)
 def marina(TZ):
-    ys = lambda x: float(np.interp(0, *(lambda q: (q[1], q[0]))((lambda yy: (yy, inland(np.full(200, float(x)), yy)))(np.linspace(-240, -40, 200))))); xs = np.linspace(222, 362, 15); ed = [(x, ys(x)-1.) for x in xs]; f0 = Fr((0, 0), (1, 0), 0)
+    ys = lambda x: float(np.interp(0, *(lambda q: (q[1], q[0]))((lambda yy: (yy, inland(np.full(200, float(x)), yy)))(np.linspace(-240, -40, 200))))); xs = np.linspace(BAY-70, BAY+70, 15); ed = [(x, ys(x)-1.) for x in xs]; f0 = Fr((0, 0), (1, 0), 0)
     for (xa, ya), (xb, yb) in zip(ed, ed[1:]): f0.poly('concrete', [(xa, -ya, -3), (xb, -yb, -3), (xb, -yb, 2.75), (xa, -ya, 2.75)]); f0.poly('sand', [(xa, -ya, 2.75), (xb, -yb, 2.75), (xb, -yb-13, 2.78), (xa, -ya-13, 2.78)]); f0.poly('concrete', [(xb, -yb-13, 2.78), (xb, -yb-13, 0), (xa, -ya-13, 0), (xa, -ya-13, 2.78)])
     piers = []
-    for x in (254, 292, 330): y0_ = np.interp(x, xs, [q[1] for q in ed]); f = Fr((x-1.2, y0_), (1, 0), 0); f.box('deck', 0, 2.4, 0, 48, .55, .85, 'b'); piers.append((x, y0_)); [f.box('wood', l, l+.3, k, k+.3, -3, 1.9, 'u') for k in range(4, 48, 8) for l in (-.2, 2.3)]
-    for x, n, fl, up in ((236, 2, 3, 'hotel'), (258, 2, 2, 'hotel'), (312, 3, 2, 'hotel'), (340, 2, 3, 'hotel')):
+    for x in (BAY-38, BAY, BAY+38): y0_ = np.interp(x, xs, [q[1] for q in ed]); f = Fr((x-1.2, y0_), (1, 0), 0); f.box('deck', 0, 2.4, 0, 48, .55, .85, 'b'); piers.append((x, y0_)); [f.box('wood', l, l+.3, k, k+.3, -3, 1.9, 'u') for k in range(4, 48, 8) for l in (-.2, 2.3)]
+    for x, n, fl, up in ((BAY-56, 2, 3, 'hotel'), (BAY-34, 2, 2, 'hotel'), (BAY+20, 3, 2, 'hotel'), (BAY+48, 2, 3, 'hotel')):
         y = np.interp(x+3*n, xs, [q[1] for q in ed]); f = Fr((x, y+17), (1, 0), 2.75); W = n*6.4
         for i in range(n): [f.cell(up, W*i/n, W*(i+1)/n, k*3.2, k*3.2+3.2, 0, 0, 1, k % 2*.5, k % 2*.5+.5) for k in range(fl)]
         h = fl*3.2; [g.cell('s11', 0, 11, 0, h) for g in (f.sub(W, 0, 1), f.sub(0, -11, -1))]; f.box(('white', 'teal', 'cream', 'orange')[int(x) % 4], -.4, W+.4, -11.4, 1.2, h, h+.4, 'u', top='roof'); keep(f, 0, W, -11, 6)
@@ -272,22 +274,22 @@ def downtown(TZ):
         if z > 60: continue
         tbox(x, y, r.uniform(18, 46), r.uniform(16, 34), z, z+4+h, int(r.choice([0, 0, 2, 2, 1])), .3+r.normal(0, .04))
     INFO['downtown'] = [X, Y]
-def overpass(TZ, i=1966):
+def overpass(TZ, i=OVER):
     """freeway bridge over the western descent, green signs on its parapet"""
-    c = at(i, 0, 0); n = T[i, :2]/np.linalg.norm(T[i, :2]); t = np.array([-n[1], n[0]])*-1; W = 70; f = Fr(c[:2]-t*W-n*0, t, P[i, 2]+7.2)       # front faces the oncoming cars
+    c = at(i, 0, 0); n = T[i, :2]/np.linalg.norm(T[i, :2]); t = np.array([-n[1], n[0]])*-1; W = 76; f = Fr(c[:2]-t*W-n*0, t, P[i, 2]+7.2)       # front faces the oncoming cars
     la = MT['la']; MT['la'] = MT['conc']; f.n = -n; f.box('concrete', 0, 2*W, -13, 0, 0, 1.5, sky=.8); [f.box('concrete', 0, 2*W, d, d+.35, 1.5, 2.45, 'u') for d in (-13, -.35)]
-    for l in (W-15.8, W+15.8): f.box('concrete', l-.9, l+.9, -11, -2, -9, 0, 'tu'); f.box('concrete', l-1.5, l+1.5, -12.4, -.6, -.9, 0, 'tu')
-    for l0, l1 in ((0, W-26), (W+26, 2*W)): f.poly('concrete', [(l0, 0, -9), (l1, 0, -9), (l1, 0, 0), (l0, 0, 0)], [.6]*4)
+    for l in (W-15.8-W_, W+15.8+W_): f.box('concrete', l-.9, l+.9, -11, -2, -9, 0, 'tu'); f.box('concrete', l-1.5, l+1.5, -12.4, -.6, -.9, 0, 'tu')
+    for l0, l1 in ((0, W-26-W_), (W+26+W_, 2*W)): f.poly('concrete', [(l0, 0, -9), (l1, 0, -9), (l1, 0, 0), (l0, 0, 0)], [.6]*4)
     MT['la'] = la
     for l in np.linspace(8, 2*W-8, 7): f.box('steel', l, l+.16, -6.6, -6.4, 1.5, 10.5, 'ut'); f.box('steel', l-2, l+2.2, -6.6, -6.4, 10.4, 10.55); [f.box('warm', l+q, l+q+.7, -6.65, -6.35, 10.28, 10.4) for q in (-2, 1.5)]
     INFO['overpass'] = [int(i), float(P[i, 2]+7.2)]
 def wires(M, add):
     """timber pole line: returns pole positions, adds sagging cables"""
     J = []
-    for a, b, l, st in ((596, 688, 17.4, 23), (786, 1290, 17.6, 24), (1640, 1905, -17.4, 24)):
+    for a, b, l, st in ((640, 780, 17.4, 23), (1345, 1445, 17.6, 24), (1950, 2240, -17.4, 24), (CITY[0]-76, CITY[0]-6, 17.4, 23)):
         pr = None
         for i in range(a, b, st):
-            p = at(i, l+np.sign(l)*1.2*(K[i]*l < 0), 0); z = float(MT['TZ'](p[0], p[1])[0]); J.append((float(p[0]), float(p[1]), z, float(math.atan2(T[i, 1], T[i, 0])))); q = np.array([p[0], p[1], z]); u = LN[i]
+            p = wide(i, l+np.sign(l)*1.2*(K[i]*l < 0), 0); z = float(MT['TZ'](p[0], p[1])[0]); J.append((float(p[0]), float(p[1]), z, float(math.atan2(T[i, 1], T[i, 0])))); q = np.array([p[0], p[1], z]); u = LN[i]
             if pr is not None:
                 for o_, h in ((-1.15, 10.2), (1.15, 10.2), (0, 8.1)):
                     A, B = pr[0]+pr[1]*o_+[0, 0, h], q+u*o_+[0, 0, h]; pts = [A*(1-t)+B*t-[0, 0, 4*.8*t*(1-t)] for t in np.linspace(0, 1, 6)]
@@ -296,24 +298,26 @@ def wires(M, add):
     INFO['poles'] = J
 def build(add, M, TZ, keepout):
     MT.update(conc=M['Concrete'], la=tmat('WindowLA', 'la', emis='la_e', estr=1.6, nrm='la_n', mr='la_mr', nstr=1.), roof=tmat('RoofTile', 'roof'), star=tmat('Pave', 'star', nrm='star_n', mr='star_mr', nstr=.6), tower=tmat('WindowTower', 'tower', emis='tower_e', estr=1.5, mr='tower_mr'), TZ=TZ); z = lambda x, y: float(TZ(x, y)[0])
-    boulevard(); BT.flush(add, 'Blvd'); diner(road_fr(124, -27.5, -.2)); motel(road_fr(262, -34, -.2)); BT.flush(add, 'Diner'); sign(TZ); BT.flush(add, 'Sign', .8); observatory(); BT.flush(add, 'Obs'); pier(TZ); BT.flush(add, 'Pier'); marina(TZ); BT.flush(add, 'Marina')
+    boulevard(); BT.flush(add, 'Blvd'); t_ = np.array([.30, -.954]); diner(Fr(np.array([-318., -306.])-t_*11, t_, P[BLV[1]+14, 2]-.2)); motel(road_fr(MOT+20, -34, -.2)); BT.flush(add, 'Diner'); sign(TZ); BT.flush(add, 'Sign', .8); observatory(); BT.flush(add, 'Obs'); pier(TZ); BT.flush(add, 'Pier'); marina(TZ); BT.flush(add, 'Marina')
     overpass(TZ); BT.flush(add, 'Over'); downtown(TZ); BT.flush(add, 'F_downtown', 1.); wires(M, add)
     # western strip: shops, murals and warehouses left and right of the descent into the city
-    for a, b, lat in ((1938, 1954, 20.5), (1976, 2046, 20.5), (1886, 1952, -20.5), (1978, 1998, -20.5)):
+    for a, b, lat in ((CITY[0]-22, OVER-13, 20.5), (CITY[0]+8, OVER-13, -20.5), (OVER+13, CITY[1]+18, -20.5)):
         s_ = float(a)
         while s_ < b-3.5: w = r.uniform(8.5, 13); f = road_fr(int(s_)+(0 if lat > 0 else int(w/DS)), lat, -.15); k = int(r.choice([8, 4, 10, 6, 2, 9, 0, 11])); shopb(f, w, k, int(r.random() < .3), 'hotel', depth=14, sign=int(r.integers(8)) if k not in (10, 11) else None, h=6.5*r.uniform(.9, 1.15)); keep(f, 0, w, -14, 2); s_ += w/DS+.1
         strip('la', a-2, b+1, [(np.sign(lat)*13.6, -.12), (lat+np.sign(lat)*.3, -.05)], sw='stone', step=4)
-    gas(road_fr(1716+14, -30, -.2)); BT.flush(add, 'West')
+    gas(road_fr(GAS+14, -30, -.2)); BT.flush(add, 'West')
     # houses: (sample, lateral, kind) for the hill homes beside the road, then random infill on suitable slopes
     nm = 0
-    for i, l, k in ((588, -26, 0), (606, -27, 1), (626, -26, 2), (646, -27, 3), (664, -25, 4), (600, 34, 1), (640, 40, 2), (676, 34, 3), (800, 44, 1), (828, 40, 0), (845, 30, 2), (872, 46, 3), (905, 44, 4), (945, 42, 1), (985, 44, 5), (1015, -40, 2), (1052, 42, 0), (1085, -48, 3), (1120, 40, 1), (1160, 48, 4), (1190, -44, 2), (1225, 46, 0), (1575, 44, 1), (1600, 30, 2), (1622, 30, 3), (1660, 42, 4), (1700, -46, 0), (1760, 46, 1), (1790, -42, 3), (1840, -44, 2), (1870, 42, 5)):
-        p = P[i, :2]+LN[i, :2]*l
-        if tree.query(p)[0] < 21 or any(math.hypot(p[0]-a, p[1]-b) < c+9 for a, b, c in H): continue
+    steep = lambda p: np.ptp([z(p[0]+a, p[1]+b) for a, b in ((0, 0), (9, 0), (-9, 0), (0, 9), (0, -9))]) > 7.5
+    hid = lambda p, h: steep(p) or z(*p)+h > min(sight(*p), clear(*p))+4 or p@SIGN_D-SIGN_C@SIGN_D < 200 and abs((p-SIGN_C)@SIGN_U) < 125 and (p-SIGN_C)@SIGN_D > -150          # never in front of the sign
+    for i in [*range(br[1]+10, tu[0]-14, 9), *range(tu[1]+8, GAS-16, 9), *range(GAS+30, CITY[0]-24, 9)]:
+        l = r.choice([-1, 1])*r.uniform(31, 48); k = int(r.integers(6)); p = P[i, :2]+LN[i, :2]*l
+        if tree.query(p)[0] < 29 or hid(p, 8) or math.hypot((p[0]-OBS[0])/66, (p[1]-OBS[1])/38) < 1 or any(math.hypot(p[0]-a, p[1]-b) < c+11 for a, b, c in H): continue
         g = np.array([z(p[0]+6, p[1])-z(p[0]-6, p[1]), z(p[0], p[1]+6)-z(p[0], p[1]-6)])/12; to = -LN[i, :2]*np.sign(l); v = to*.9-g*1.2; modern(TZ, *p, math.atan2(v[1], v[0]), r.uniform(13, 18), r.uniform(7, 9), k); nm += 1
     print('modern houses', nm); ns = 0
     for _ in range(6000):
         i = r.integers(0, N); l = r.choice([-1, 1])*r.uniform(32, 210); p = P[i, :2]+LN[i, :2]*l; d = tree.query(p)[0]
-        if ns >= 95 or d < 30 or z(*p) < 6 or p[1] < -318 or p[1] > 420: continue
+        if ns >= 95 or d < 32 or z(*p) < 6 or beachy(*p) > .05 or p[1] > 420 or hid(p, 9) or math.hypot((p[0]-OBS[0])/66, (p[1]-OBS[1])/38) < 1: continue
         g = np.array([z(p[0]+6, p[1])-z(p[0]-6, p[1]), z(p[0], p[1]+6)-z(p[0], p[1]-6)])/12; sl = np.hypot(*g); u, v = (p-SIGN_C)@SIGN_D, (p-SIGN_C)@SIGN_U
         if sl > .42 or (abs(v) < 125 and -150 < u < 190) or any(math.hypot(p[0]-a, p[1]-b) < c+9 for a, b, c in H): continue
         v = (P[tree.query(p)[1], :2]-p); v = v/np.linalg.norm(v)-g*1.5; yaw = math.atan2(v[1], v[0])
@@ -321,5 +325,5 @@ def build(add, M, TZ, keepout):
         else: spanish(TZ, *p, yaw, int(r.integers(3, 6)), int(r.integers(2, 4)), int(r.choice([1, 1, 2])))
         ns += 1
     print('infill houses', ns); BT.flush(add, 'House')
-    for k, (cx, cy, h, a, b_) in enumerate(((925, -420, 22, 13, 11), (958, -380, 12, 9, 10), (980, -60, 20, 12, 13))): stack(add, cx, cy, h, a, b_, k, M)
+    for k, (cx, cy, h, a, b_) in enumerate(((470, float(coast(470))-46, 20, 12, 11), (505, float(coast(505))-60, 11, 9, 9), (905, float(coast(905))-42, 22, 13, 12))): stack(add, cx, cy, h, a, b_, k, M)
     keepout += H; print('landmarks', {k: v for k, v in INFO.items() if k not in ('piers', 'poles', 'quay')})

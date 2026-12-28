@@ -9,17 +9,17 @@ for o in OB:
     if k == 'Road' or k == 'Curb': continue
     n = len(V); mw = o.matrix_world; V += [mw @ v.co for v in me.vertices]; F += [tuple(n+i for i in t.vertices) for t in me.loop_triangles]; W += [o.name]*len(me.loop_triangles)
 print('tris', sum(tc.values()), dict(tc)); print('meshes', sum(mc.values()), dict(mc))
-bv = BVHTree.FromPolygons(V, F); bad = Counter(); worst = {}; gap = 0; pr = lambda l: np.interp(abs(l), [0, 11.2, 11.7, 13.6], [0, 0, -.015, -.10])
+bv = BVHTree.FromPolygons(V, F); bad = Counter(); worst = {}; gap = 0; pr = lambda l: np.interp(abs(l), [0, HALF, EDGE], [0, 0, -.10])
 for i in range(N):
-    for l in (-13.4, -12.0, -10.5, -8, -4, 0, 4, 8, 10.5, 12.0, 13.4):
+    for l in (-18.9, -17.5, -16, -12, -8, -4, 0, 4, 8, 12, 16, 17.5, 18.9):
         for f in ((0, .5) if l else (0,)):
             p = at(i, l, 0)*(1-f)+at(i+1, l, 0)*f; r = p[2]+pr(l)
             h = bv.ray_cast(Vector((p[0], p[1], r+4.3)), Vector((0, 0, -1)), 30)
             if h[0] is None:
-                if abs(l) > 13 and not TUN[i]: gap += 1; print('no ground at', i, l)
+                if abs(l) > EDGE-.6 and not TUN[i]: gap += 1; print('no ground at', i, l)
                 continue
             e = h[0].z-r
-            if e > (.002 if abs(l) < 12.2 else 1.1) and not (abs(l) > 12.2 and W[h[2]].startswith(('Steel', 'Concrete', 'Rail', 'Jersey', 'Post'))): bad[W[h[2]]] += 1; worst[W[h[2]]] = max(worst.get(W[h[2]], (0, 0, 0)), (round(e, 3), i, l))
+            if e > (.002 if abs(l) < HALF+.7 else 1.1) and not (abs(l) > HALF+.7 and W[h[2]].startswith(('Steel', 'Concrete', 'Rail', 'Jersey', 'Post'))): bad[W[h[2]]] += 1; worst[W[h[2]]] = max(worst.get(W[h[2]], (0, 0, 0)), (round(e, 3), i, l))
             if e > .002 and W[h[2]][:2] in ('T_', 'F_'): bad['TERRAIN'] += 1; worst['TERRAIN'] = max(worst.get('TERRAIN', (0, 0, 0)), (round(e, 3), i, l))
 print('intrusions', dict(bad), worst, 'nothing below verge', gap)
 # visible triangles from the driving line (90 deg cone, 1.6 km)
@@ -43,8 +43,8 @@ if os.path.exists(os.path.join(RAW, 'props.glb')):
     for k, a in json.load(open(os.path.join(OUT, 'props.json'))).items():
         V_ = PB[k]
         for x, y, z, yaw, sc, _ in a:
-            c_, s_ = math.cos(yaw), math.sin(yaw); W_ = np.c_[x+(V_[:, 0]*c_-V_[:, 1]*s_)*sc, -z+(V_[:, 0]*s_+V_[:, 1]*c_)*sc, y+V_[:, 2]*sc]; dd, ii_ = tree.query(W_[:, :2]); h_ = W_[:, 2]-P[ii_, 2]
-            if ((dd < 12.8) & (h_ < 5.5) & (h_ > -1.5)).any() and not (BRI[ii_].all() and h_.max() < -1.5): inside[k] += 1
-    print('props with geometry inside |lat|<12.8 below 5.5 m:', dict(inside))
-fp = os.path.join(OUT, 'props.json'); q = [(v[0], -v[2], k) for k, a in json.load(open(fp)).items() for v in a if k not in ('gantry',)]; d_ = tree.query(np.array([v[:2] for v in q]))[0]; print('props closer than 13.2 m to the centre line:', [(q[i][2], round(float(d_[i]), 1)) for i in np.where(d_ < 13.2)[0] if not BRI[tree.query(q[i][:2])[1]]][:20])
+            c_, s_ = math.cos(yaw), math.sin(yaw); WP = np.c_[x+(V_[:, 0]*c_-V_[:, 1]*s_)*sc, -z+(V_[:, 0]*s_+V_[:, 1]*c_)*sc, y+V_[:, 2]*sc]; dd, ii_ = tree.query(WP[:, :2]); h_ = WP[:, 2]-P[ii_, 2]
+            if ((dd < HALF+1.3) & (h_ < 5.5) & (h_ > -1.5)).any() and not (BRI[ii_].all() and h_.max() < -1.5): inside[k] += 1
+    print('props with geometry inside |lat|<18.3 below 5.5 m:', dict(inside))
+fp = os.path.join(OUT, 'props.json'); q = [(v[0], -v[2], k) for k, a in json.load(open(fp)).items() for v in a if k not in ('gantry',)]; d_ = tree.query(np.array([v[:2] for v in q]))[0]; print('props closer than 18.7 m to the centre line:', [(q[i][2], round(float(d_[i]), 1)) for i in np.where(d_ < HALF+1.7)[0] if not BRI[tree.query(q[i][:2])[1]]][:20])
 print('visible tris max', max(vis), 'mean', np.mean(vis, 0))
