@@ -1,5 +1,7 @@
 // Client for server/hub.js: who is connected, and the presence object each of them keeps up to date.
 // Reconnects by itself under the same id and sends its whole presence again.
+import { CIRCUITS } from './maps.js'
+
 const key = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => (b % 36).toString(36)).join('') // one per open page
 const LAG = import.meta.env.DEV ? +new URLSearchParams(location.search).get('lag') || 0 : 0
 
@@ -11,7 +13,7 @@ export class NetRoom {
   constructor(name) { this.name = name; this.#open() }
 
   #open() {
-    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${this.name}?k=${key}`)
+    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${this.name}?k=${key}&v=${CIRCUITS}`)
     let seen = Date.now(), opened = false
     const beat = setInterval(() => { if (Date.now() - seen > 25000) ws.close(); else if (ws.readyState === 1) ws.send('ping') }, 10000)
     const early = setTimeout(() => { if (!opened) ws.close() }, 8000)
