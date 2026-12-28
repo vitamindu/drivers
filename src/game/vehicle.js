@@ -87,23 +87,36 @@ export class Vehicle {
   sync(dt, boost) {
     const v = this.vis, g = v.group; g.position.set(this.x, this.y + .0, this.z); g.rotation.set(0, -this.yaw, 0, 'YXZ'); v.body.rotation.set(-this.lean, 0, this.dive); v.tilt.rotation.set(this.roll, 0, this.pitch); v.body.position.y = Math.sin(this.wheel * .9) * .0025 * Math.min(1, this.spd / 20)
     const st = -clamp(this.steer * .42 - (this.drift ? this.slip * .9 : 0), -.6, .6); for (let i = 0; i < 4; i++) { v.wheels[i].rotation.y = i < 2 ? st : 0; v.spin[i].rotation.z = this.wheel * (i % 2 ? -1 : 1) }
-    v.shared.uCarSun.value = this.t.lerp(this.t.sun, this.p.s); v.shared.uCarSky.value = this.t.lerp(this.t.sky, this.p.s); const b = v.shared.uBrake; b.value += ((this.brake > .1 ? 1 : 0) - b.value) * Math.min(1, dt * 18); v.flame(this.nitroOn ? (this.over ? 1.35 : 1) : this.boost > 0 ? .7 : 0, dt, this.over)
+    v.shared.uCarSun.value = this.t.lerp(this.t.sun, this.p.s); v.shared.uCarSky.value = this.t.lerp(this.t.sky, this.p.s); v.shared.uCarLamp.value = this.t.lamp ? this.t.lerp(this.t.lamp, this.p.s) : .5; const b = v.shared.uBrake; b.value += ((this.brake > .1 ? 1 : 0) - b.value) * Math.min(1, dt * 18); v.flame(this.nitroOn ? (this.over ? 1.35 : 1) : this.boost > 0 ? .7 : 0, dt, this.over)
   }
 }
-export function makeVisual(gltf, makeCarMaterials, paint) {
+/** A car on screen: detailed body and wheels, or one simple mesh when far away (`detail`). */
+export function makeVisual(gltf, far, makeCarMaterials, paint) {
   const { M, shared } = makeCarMaterials(); const group = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(); group.add(tilt); tilt.add(body); let B, WF, WR
   const src = gltf.scene.clone(true); src.traverse(o => { const n = o.name.split('.')[0]; if (n === 'Body' && !B) B = o; if (n === 'WheelF' && !WF) WF = o; if (n === 'WheelR' && !WR) WR = o })
-  const dress = o => o.traverse(m => { if (m.isMesh) { m.material = M[m.material.name] || M.Dark; m.castShadow = m.material !== M.Lens; m.receiveShadow = m.material !== M.Lens; m.frustumCulled = false } })
+  const dress = o => o.traverse(m => { if (m.isMesh) { m.material = M[m.material.name] || M.Parts; m.receiveShadow = m.material !== M.Lens; m.frustumCulled = false } })
   dress(B); body.add(B); const wheels = [], spin = []
   for (const [W, x, z, r] of [[WF, 1.38, .855, .345], [WF, 1.38, -.855, .345], [WR, -1.32, .84, .36], [WR, -1.32, -.84, .36]]) { const h = new THREE.Group(), s = new THREE.Group(), w = W.clone(true); dress(w); if (z > 0) h.rotation.order = 'YXZ'; s.add(w); const f = new THREE.Group(); f.rotation.y = z > 0 ? Math.PI : 0; f.add(s); h.add(f); h.position.set(x, r, z); tilt.add(h); wheels.push(h); spin.push(s) }
+  const simple = far.scene.clone(true); dress(simple); simple.traverse(m => { m.frustumCulled = true }); simple.visible = false; tilt.add(simple)
   // nitro flames at the exhausts
   const fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 0 }, t: { value: 0 }, o: { value: 0 } },
     vertexShader: 'varying vec3 p; varying float e; uniform float k, t; void main() { p = position; vec3 q = position; float w = 1. + .16 * sin( t * 60. + position.x * 9. ) ; q.x *= k * w; q.yz *= .6 + .4 * k; vec4 m = modelViewMatrix * vec4( q, 1. ); vec3 n = normalize( normalMatrix * normal ); e = abs( dot( n, normalize( - m.xyz ) ) ); gl_Position = projectionMatrix * m; }',
     fragmentShader: 'varying vec3 p; varying float e; uniform float k, t, o; void main() { float a = 1. + p.x / 1.5; vec3 c = mix( vec3( .12, .35, 2.6 ), vec3( 2.8, 3.4, 5. ), smoothstep( .55, 1., a ) ); c = mix( c, vec3( 2.6, .8, .2 ), smoothstep( .5, .0, a ) * .6 ); c = mix( c, c.zxy * vec3( 1.1, .5, 1. ), o ); float s = .7 + .3 * sin( p.x * 26. + t * 90. ); gl_FragColor = vec4( c * a * a * e * e * s * k * 2.2, 1. ); }' })
   const fg = new THREE.CylinderGeometry(.004, .052, 1.5, 16, 8, true); fg.rotateZ(Math.PI / 2); fg.translate(-.75, 0, 0); const fl = [-.11, .11].map(z => { const m = new THREE.Mesh(fg, fm); m.position.set(-2.38, .475, z); m.frustumCulled = false; body.add(m); return m })
-  let fk = 0; const vis = { group, tilt, body, wheels, spin, shared, M, setPaint(p) { M.Paint.color.set(p.color); M.Paint.metalness = p.metal ?? .5; M.Paint.roughness = p.rough ?? .32 }, flame(on, dt, over) { fm.uniforms.o.value = over ? 1 : 0; fk += (on - fk) * Math.min(1, dt * 12); fm.uniforms.k.value = fk; fm.uniforms.t.value += dt; fl.forEach(m => m.visible = fk > .02) } }
+  let fk = 0; const vis = { near: true, detail(on) { if (on === this.near) return; this.near = on; body.visible = on; for (const w of wheels) w.visible = on; simple.visible = !on }, group, tilt, body, wheels, spin, shared, M, setPaint(p) { M.Paint.color.set(p.color); shared.uPaint.value.copy(M.Paint.color); shared.uPaintR.value.set((p.rough ?? .32) * .7, p.metal ?? .5); M.Paint.metalness = p.metal ?? .5; M.Paint.roughness = p.rough ?? .32 }, flame(on, dt, over) { fm.uniforms.o.value = over ? 1 : 0; fk += (on - fk) * Math.min(1, dt * 12); fm.uniforms.k.value = fk; fm.uniforms.t.value += dt; fl.forEach(m => m.visible = fk > .02) } }
   // soft contact shadow
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.9).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'varying vec2 u; void main() { u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: 'varying vec2 u; void main() { vec2 q = max( abs( u ) - vec2( .60, .42 ), 0. ) / vec2( .4, .58 ); float a = 1. - smoothstep( 0., 1., length( q ) ); gl_FragColor = vec4( 0., 0., 0., a * a * .82 ); }' })); const gl = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, uniforms: { b: shared.uBrake }, vertexShader: 'varying vec2 u; void main() { u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: 'varying vec2 u; uniform float b; void main() { float x = .5 + .5 * u.x; float a = pow( max( 0., 1. - abs( u.y ) ), 1.4 ) * x * x * smoothstep( 1., .94, x ); gl_FragColor = vec4( vec3( 1., .04, .02 ) * a * mix( .10, .42, b ), 1. ); }' })); gl.position.set(-4.6, .03, 0); gl.renderOrder = 3; gl.visible = false; tilt.add(gl); vis.glow = gl   // tail lights mirrored in the wet road
   sh.position.y = .022; sh.renderOrder = 1; tilt.add(sh)
   if (paint) vis.setPaint(paint); return vis
+}
+/** Shadows of all cars in one draw, from the simple mesh pulled in a little so the real body does not shadow itself. Not drawn in the main pass. */
+export function carShadows(far, cars) {
+  let src; far.scene.updateMatrixWorld(true); far.scene.traverse(o => { if (o.isMesh) src = o })
+  const a = src.geometry.attributes.position, n = src.geometry.attributes.normal, P = new Float32Array(a.count * 3), p = new THREE.Vector3(), q = new THREE.Vector3(), g = new THREE.BufferGeometry()
+  for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(src.matrixWorld); q.fromBufferAttribute(n, i).normalize(); p.addScaledVector(q, -.03).toArray(P, i * 3) }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(src.geometry.index)
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), cars.length); m.frustumCulled = false; m.castShadow = true; m.matrixAutoUpdate = false; m.count = 0
+  m.onBeforeShadow = () => { let k = 0; for (const c of cars) if (c.vis.group.visible) m.setMatrixAt(k++, c.vis.tilt.matrixWorld); m.count = k }
+  m.onAfterShadow = () => { m.count = 0 }
+  return m
 }

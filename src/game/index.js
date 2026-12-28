@@ -1,15 +1,14 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { Loader } from './loader.js'
 import { Track } from './track.js'
-import { Vehicle, makeVisual, DRIFT } from './vehicle.js'
+import { Vehicle, makeVisual, carShadows, DRIFT } from './vehicle.js'
 import { buildWorld } from './world.js'
 import { makeCarMaterials, U } from './shading.js'
 import { Post } from './post.js'
 import { Effects } from './effects.js'
 import { Sound } from './audio.js'
 
-const TEX = ['asphalt_c', 'asphalt_n', 'rock_c', 'rock_n', 'ground_c', 'ground_n', 'gravel_c', 'concrete_c', 'concrete_n', 'water_n', 'sky', 'sky_storm', 'foliage_c', 'foliage_n']
+const TEX = ['asphalt_c', 'asphalt_n', 'rock_c', 'rock_n', 'ground_c', 'ground_n', 'gravel_c', 'concrete_c', 'concrete_n', 'water_n', 'sky_storm']
 const Q = {                      // target render height, MSAA, blur taps, shadow size, shadow radius
   low: { h: 620, s: 2, taps: 0, sm: 1024, sr: 48, grass: 0 }, medium: { h: 820, s: 4, taps: 6, sm: 1536, sr: 56, grass: 1 },
   high: { h: 1080, s: 4, taps: 10, sm: 2048, sr: 66, grass: 1 }, ultra: { h: 1480, s: 4, taps: 14, sm: 3072, sr: 84, grass: 1 },
@@ -32,33 +31,60 @@ class Engine {
     this.post = new Post(r); this.cam = new THREE.PerspectiveCamera(58, 1, .12, 9000); this.input = { steer: 0, throttle: 0, brake: 0, nitro: false, drift: false, reset: false }
     this.hud = { state: 'idle', countdown: 0, speed: 0, rpm: 0, gear: 1, nitro: 0, nitroActive: false, drifting: false, driftScore: 0, lap: 1, laps: 1, position: 1, racers: 1, time: 0, lapTime: 0, bestLap: null, progress: 0, wrongWay: false, fps: 60, map: [] }
     this.cb = {}; this.sound = new Sound(); this.mode = 'idle'; this.camMode = 0; this.quality = 'auto'; this.q = Q.high; this.dyn = 1; this.acc = 0; this.t = 0; this.cp = new THREE.Vector3(); this.cl = new THREE.Vector3(); this.orbit = { a: .7, p: .16, v: .12, drag: false }; this.loop = this.loop.bind(this)
-    canvas.addEventListener('pointerdown', e => { this.orbit.drag = true; this.orbit.x = e.clientX; this.orbit.y = e.clientY }); addEventListener('pointermove', e => { const o = this.orbit; if (!o.drag || this.mode !== 'garage') return; o.a -= (e.clientX - o.x) * .006; o.p = clamp(o.p + (e.clientY - o.y) * .003, .03, .7); o.x = e.clientX; o.y = e.clientY; o.v = 0 }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { this.orbit.drag = false })
+    this.io = new Loader(); canvas.addEventListener('pointerdown', e => { this.orbit.drag = true; this.orbit.x = e.clientX; this.orbit.y = e.clientY }); addEventListener('pointermove', e => { const o = this.orbit; if (!o.drag || this.mode !== 'garage') return; o.a -= (e.clientX - o.x) * .006; o.p = clamp(o.p + (e.clientY - o.y) * .003, .03, .7); o.x = e.clientX; o.y = e.clientY; o.v = 0 }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { this.orbit.drag = false })
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.emit('contextlost') })
   }
   on(e, f) { (this.cb[e] ||= []).push(f) }
   emit(e, d) { (this.cb[e] || []).forEach(f => f(d)) }
-  async load(prog = () => {}) {
-    const base = new URL('./assets/', document.baseURI).href; let man = null; try { man = await (await fetch(base + 'manifest.json')).json() } catch { }
-    const files = man ? man.files : { 'car.glb': 7e5, 'world.glb': 2e6 }; const total = Object.values(files).reduce((a, b) => a + b, 0) || 1; let got = 0
-    const get = async f => { const res = await fetch(base + f); if (!res.ok) throw new Error(f + ' ' + res.status); if (!res.body) return res.arrayBuffer(); const rd = res.body.getReader(), ch = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; got += value.length; prog(Math.min(.9, got / total * .9)) } const o = new Uint8Array(n); let p = 0; for (const c of ch) { o.set(c, p); p += c.length } return o.buffer }
-    const opt = async f => man?.files[f] ? get(f).catch(e => { console.warn(e.message); return null }) : null
-    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glb = async (f, o) => { const b = await (o ? opt(f) : get(f)); return b && gl.parseAsync(b, '') }, js = async (f, o) => { const b = await (o ? opt(f) : get(f)); return b && JSON.parse(new TextDecoder().decode(b)) }
-    const tex = {}; const loadTex = async n => { const b = await (n.startsWith('foliage') || n === 'sky_storm' ? opt : get)(n + '.webp'); if (!b) return; const im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: n.startsWith('sky') ? 'flipY' : 'none' }); const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = n.endsWith('_c') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; tex[n] = t }
-    const [car, lod, world, props, track, foliage, propsJson, sc] = await Promise.all([glb('car.glb'), glb('car_lod.glb'), glb('world.glb'), glb('props.glb', 1), js('track.json'), js('foliage.json', 1), js('props.json', 1), get('scatter.bin'), ...TEX.map(loadTex)])
-    for (const g of [car, lod]) g.scene.traverse(o => { if (o.isMesh && !o.geometry.attributes.color) o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 4).fill(1), 4)) })
-    this.track = new Track(track); if (track.tunnelU) U.uTunU.value = track.tunnelU; this.track.lengthKm = +(this.track.L / 1000).toFixed(2); this.carGltf = car; prog(.92); await new Promise(f => setTimeout(f, 0))
-    this.W = buildWorld({ tex, world, props, propsJson, track, foliage: foliage && tex.foliage_c && tex.foliage_n ? foliage : null, scatter: new Float32Array(sc) }, this.r); this.scene = this.W.scene; this.fx = new Effects(this.scene, this.W.sunDir)
-    this.cars = []; for (let i = 0; i < 6; i++) { const v = new Vehicle(this.track, makeVisual(i ? lod : car, makeCarMaterials)); v.spec(); this.scene.add(v.vis.group); v.vis.group.visible = i === 0; if (i) { const R = RIVALS[i - 1]; v.name = R[0]; v.vis.setPaint({ color: R[1], metal: R[2], rough: R[3] }) } this.cars.push(v) } this.me = this.cars[0]; this.applyQ(); prog(.95)
-    this.mode = 'garage'; this.place(); this.camera(0, true); try { await this.r.compileAsync(this.scene, this.cam) } catch { } this.frame(0); prog(1); this.last = performance.now(); if (!this.manual) requestAnimationFrame(this.loop); addEventListener('resize', () => this.resize())
+  /** First start: car, shared textures and one map. */
+  async load(prog = () => {}, map = 'la') {
+    const first = !this.W, pMap = this.preload(map), part = {}, show = (k, v) => { part[k] = v; prog(Math.min(1, (part.s || 0) * .4 + (part.m || 0) * .6)) }
+    if (first) {
+      const S = await this.io.pack('', f => show('s', f * .9))
+      const [car, lod, far, tex] = await Promise.all([this.io.glb(S, 'car.glb'), this.io.glb(S, 'car_lod.glb'), this.io.glb(S, 'car_far.glb'), this.io.textures(S, TEX)]); S.clear()
+      this.W = buildWorld(tex, this.r); this.scene = this.W.scene; this.fx = new Effects(this.scene, this.W.sunDir); this.gltf = [car, lod, far]; show('s', 1)
+    }
+    await pMap; await this.loadMap(map, f => show('m', f))
+    if (!this.running) { this.running = true; this.last = performance.now(); if (!this.manual) requestAnimationFrame(this.loop); addEventListener('resize', () => this.resize()) }
   }
-  setQuality(q) { this.quality = q; this.q = Q[q] || Q.high; this.dyn = 1; if (this.W) this.applyQ() }
-  applyQ() { const q = this.q, s = this.W.sun.shadow; if (s.mapSize.x !== q.sm) { s.mapSize.set(q.sm, q.sm); s.map?.dispose(); s.map = null } this.W.shadowR = q.sr; this.post.setTaps(q.taps); this.W.grass?.forEach(m => m.visible = !!q.grass); this.resize() }
+  /** Download a map in the background. Never throws; loadMap reports the error. */
+  async preload(id) { try { await this.io.pack('maps/' + id + '/') } catch { } }
+  /** Swap the world for another map. The latest call wins; earlier ones resolve without effect. */
+  async loadMap(id, prog = () => {}) {
+    const run = this.mapRun = (this.mapRun || 0) + 1; if (this.map === id) return prog(1)
+    const dir = 'maps/' + id + '/', files = await this.io.pack(dir, f => run === this.mapRun && prog(f * .8)); if (run !== this.mapRun) return
+    const [world, props, track, foliage, propsJson, tex] = await Promise.all([this.io.glb(files, 'world.glb'), this.io.glb(files, 'props.glb'), this.io.json(files, 'track.json'), this.io.json(files, 'foliage.json'), this.io.json(files, 'props.json'), this.io.textures(files, ['sky', 'foliage_c', 'foliage_n'])]); if (run !== this.mapRun) return
+    prog(.88); await new Promise(f => setTimeout(f, 0)); if (run !== this.mapRun) return
+    this.io.drop(dir); this.map = null; this.mode = 'busy'
+    const T = this.track = new Track(track); T.lengthKm = +(T.L / 1000).toFixed(2); const sc = files.get('scatter.bin')
+    this.W.setMap({ world, props, propsJson, track, tex, foliage: foliage && sc && tex.foliage_c && tex.foliage_n ? foliage : null, scatter: new Float32Array(sc || 0) })
+    if (!this.cars) { const [car, lod, far] = this.gltf; this.cars = []; for (let i = 0; i < 6; i++) { const v = new Vehicle(T, makeVisual(i ? lod : car, far, makeCarMaterials)); v.spec(); this.scene.add(v.vis.group); if (i) { const R = RIVALS[i - 1]; v.name = R[0]; v.vis.setPaint({ color: R[1], metal: R[2], rough: R[3] }) } this.cars.push(v) } this.me = this.cars[0]; this.scene.add(carShadows(far, this.cars)); this.gltf = null }
+    for (const c of this.cars) c.t = T
+    this._ci = null; this.garageS = undefined; this.applyQ(); prog(.93); this.showGarage(); this.ex = undefined
+    try { await this.r.compileAsync(this.scene, this.cam) } catch { }
+    if (!await this.warm(f => prog(.93 + f * .07), () => run === this.mapRun)) return
+    this.map = id; this.frame(0); this.last = performance.now(); prog(1)
+  }
+  /** Draw everything once, in every weather, behind the loading screen: shaders, geometry and textures are then on the GPU and nothing stalls mid-race. */
+  async warm(prog, current) {
+    const all = [], S = this.scene, step = 200; S.traverse(o => all.push([o, o.visible, o.frustumCulled, o.layers.mask])); this.W.cull(this.cam)
+    const n = Math.ceil(all.length / step), jobs = [...Array(n).keys()].map(i => ['rain', i]).concat([['cloud', 0], ['clear', 0]]) // the other two only change the sky light
+    for (const [k, [w, i]] of jobs.entries()) {
+      await new Promise(f => setTimeout(f, 0)); if (!current()) { this.weather('clear'); return false }
+      this.weather(w); all.forEach((a, j) => { const o = a[0]; a[1] = o.visible; o.visible = true; o.frustumCulled = false; if (!o.isLight && (j < i * step || j >= (i + 1) * step)) o.layers.mask = 0 })
+      this.post.render(S, this.cam)
+      for (const [o, v, f, l] of all) { o.visible = v; o.frustumCulled = f; o.layers.mask = l } prog((k + 1) / jobs.length)
+    }
+    this.weather('clear'); return true
+  }
+  setQuality(q) { this.quality = q; this.q = Q[q] || Q.high; this.dyn = 1; if (this.cars) this.applyQ() }
+  applyQ() { const q = this.q, s = this.W.sun.shadow; if (s.mapSize.x !== q.sm) { s.mapSize.set(q.sm, q.sm); s.map?.dispose(); s.map = null } this.W.shadowR = q.sr; this.post.setTaps(q.taps); this.W.grass.forEach(m => { m.userData.off = !q.grass }); this.resize() }
   resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2.5), full = h * dpr, out = Math.min(full, 1600) / h; this.r.setPixelRatio(out); this.r.setSize(w, h, false); const k = Math.min(1, this.q.h / full) * this.dyn; this.post.size(w * dpr * k, full * k, this.q.s); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }
   setAudio(v) { this.sound.set(v) } unlockAudio() { this.sound.unlock() }
   setPaint(p) { this.me?.vis.setPaint(p) }
   place() { const g = this.garageS ?? (this.garageS = this.track.garage ?? this.pickGarage()); this.me.reset(g, 0); this.me.yaw += .0; this.cars.forEach((c, i) => c.vis.group.visible = i === 0) }
   pickGarage() { return this.track.L - 60 }
-  showGarage({ paint } = {}) { this.mode = 'garage'; this.net = null; this.weather('clear'); this.cars.forEach(c => { c.id = null; c.gone = false; c.vis.tag && (c.vis.tag.visible = false) }); this.hud.state = 'idle'; if (paint) this.setPaint(paint); this.place(); this.fx.clear(); this.orbit.v = .12; this.camera(0, true) }
+  showGarage({ paint } = {}) { this.mode = 'garage'; this.net = null; if (this.cars) this.weather('clear'); this.cars?.forEach(c => { c.id = null; c.gone = false; c.vis.tag && (c.vis.tag.visible = false) }); this.hud.state = 'idle'; if (!this.cars) return; if (paint) this.setPaint(paint); this.place(); this.fx.clear(); this.orbit.v = .12; this.camera(0, true) }
   stop() { this.showGarage() }
   /** 'clear' | 'cloud' | 'rain' */
   weather(w) { this.W.setWeather(w); this.wet = w === 'rain' ? 1 : 0; for (const c of this.cars) { c.wet = this.wet; c.vis.glow.visible = w === 'rain' } }
@@ -131,17 +157,28 @@ class Engine {
     P.y = Math.max(P.y, T.height(q.s, q.d) + .3)
   }
   frame(dt) {
-    const m = this.me, T = this.track; this.t += dt; if (this.mode === 'race') { if (!this.paused) { this.acc = Math.min(this.acc + dt, .1); const h = 1 / 120; while (this.acc >= h) { this.sim(h); this.acc -= h } this.updateHud(); this.grid.forEach(c => c.sync(dt)) } } else { m.finish(dt, 0); m.rpm = .13; m.steer = .55; m.sync(dt) }
+    if (this.mode === 'busy') return; const m = this.me, T = this.track; this.t += dt; if (this.mode === 'race') { if (!this.paused) { this.acc = Math.min(this.acc + dt, .1); const h = 1 / 120; while (this.acc >= h) { this.sim(h); this.acc -= h } this.updateHud(); this.grid.forEach(c => c.sync(dt)) } } else { m.finish(dt, 0); m.rpm = .13; m.steer = .55; m.sync(dt) }
     if (!this.paused) { this.camera(dt); this.fx.update(dt) }
-    U.uTime.value = this.t; U.uCarPos.value.set(m.x, m.y, m.z); U.uHead.value.set(Math.cos(m.yaw), Math.sin(m.yaw), this.mode === 'race' ? this.W.head || 0 : 0); const yw = T.yawAt(m.p.s), sky = T.lerp(T.sky, m.p.s); U.uTunDir.value.set(Math.cos(yw), Math.sin(yw)); const k = clamp((.95 - sky) / .6, 0, 1), sm = ((m.p.s % 12) + 12) % 12; U.uTunC.value.set(T.lerp(T.x, m.p.s) - Math.cos(yw) * sm, T.lerp(T.z, m.p.s) - Math.sin(yw) * sm, T.lerp(T.y, m.p.s), k); this.fx.rainStep(this.paused ? 0 : dt, this.cam, this.mode === 'race' ? m.vx : 0, this.mode === 'race' ? m.vz : 0, U.uRain.value * clamp((sky - .35) * 3, 0, 1)); this.fx.mat.uniforms.lit.value = T.lerp(T.sun, m.p.s)
-    const f = this.post.final.uniforms, v = this.mode === 'race' && this.hud.state === 'racing' ? m.spd / 95 : 0; f.time.value = this.t % 100; f.blur.value = lerp(f.blur.value, this.paused ? 0 : Math.max(0, v - .25) * .10 + (v ? this.nk * .06 : 0), .2); f.nitro.value = lerp(f.nitro.value, v ? Math.min(1, this.nk || 0) : 0, .12); this.ex = lerp(this.ex ?? 1, lerp(1.3, 2.0, k), 1 - Math.exp(-dt * 1.8)); f.exposure.value = this.ex
+    U.uTime.value = this.t; U.uCarPos.value.set(m.x, m.y, m.z); U.uHead.value.set(Math.cos(m.yaw), Math.sin(m.yaw), this.mode === 'race' ? this.W.head || 0 : 0); const yw = T.yawAt(m.p.s), sky = T.lerp(T.sky, m.p.s); U.uTunDir.value.set(Math.cos(yw), Math.sin(yw)); const ts = U.uTunS.value, k = clamp((.95 - sky) / .6, 0, 1) * clamp((m.p.s - ts.x + 6) / 8, 0, 1) * clamp((ts.y + 6 - m.p.s) / 8, 0, 1), sm = ((m.p.s % 12) + 12) % 12; U.uTunC.value.set(T.lerp(T.x, m.p.s) - Math.cos(yw) * sm, T.lerp(T.z, m.p.s) - Math.sin(yw) * sm, T.lerp(T.y, m.p.s), k); this.fx.rainStep(this.paused ? 0 : dt, this.cam, this.mode === 'race' ? m.vx : 0, this.mode === 'race' ? m.vz : 0, U.uRain.value * clamp((sky - .35) * 3, 0, 1)); this.fx.mat.uniforms.lit.value = T.lerp(T.sun, m.p.s)
+    const f = this.post.final.uniforms, v = this.mode === 'race' && this.hud.state === 'racing' ? m.spd / 95 : 0; f.time.value = this.t % 100; f.blur.value = lerp(f.blur.value, this.paused ? 0 : Math.max(0, v - .25) * .10 + (v ? this.nk * .06 : 0), .2); f.nitro.value = lerp(f.nitro.value, v ? Math.min(1, this.nk || 0) : 0, .12); this.ex = lerp(this.ex ?? 1, lerp(this.W.ex, Math.max(2, this.W.ex), k), 1 - Math.exp(-dt * 1.8)); f.exposure.value = this.ex
     const s = this._s ||= new THREE.Vector3(); s.copy(this.W.sunDir).multiplyScalar(1000).add(this.cam.position).project(this.cam); const vis = s.z < 1 && Math.abs(s.x) < 1.15 && Math.abs(s.y) < 1.15 ? T.lerp(T.sun, m.p.s) * U.uSunK.value : 0; f.sun.value.set(s.x * .5 + .5, s.y * .5 + .5, lerp(f.sun.value.z, vis, .12))
     const fd = this._f ||= new THREE.Vector3(); this.cam.getWorldDirection(fd); fd.y = 0; fd.normalize(); this.W.follow(this.mode === 'garage' ? m.x - fd.x * 10 : m.x, m.y, this.mode === 'garage' ? m.z - fd.z * 10 : m.z, fd.x, fd.z)
-    this.r.info.reset(); this.post.render(this.scene, this.cam); this.sound.update({ on: this.mode === 'race' && !this.paused, rpm: m.rpm, throttle: this.input.throttle, speed: m.spd, skid: m.skidK || 0, nitro: m.nitroOn || m.boost > 0, scrape: m.scrape || 0, tunnel: k > .5, rain: this.wet })
+    for (const c of this.cars) if (c !== m && c.vis.group.visible) c.vis.detail(this.cam.position.distanceTo(c.vis.group.position) < (c.vis.near ? 24 : 21))
+    this.W.cull(this.cam); this.r.info.reset(); this.post.render(this.scene, this.cam); this.sound.update({ on: this.mode === 'race' && !this.paused, rpm: m.rpm, throttle: this.input.throttle, speed: m.spd, skid: m.skidK || 0, nitro: m.nitroOn || m.boost > 0, scrape: m.scrape || 0, tunnel: k > .5, rain: this.wet })
   }
   loop(now) {
-    requestAnimationFrame(this.loop); if (document.hidden) { this.last = now; return } const raw = (now - this.last) / 1000; this.last = now; const dt = Math.min(raw, .1); this.frame(dt)
-    this.fa = lerp(this.fa || 1 / 60, raw, .06); this.hud.fps = 1 / this.fa; this.fc = (this.fc || 0) + 1        // dynamic resolution
-    if (this.quality === 'auto' && this.fc > 75 && !this.paused) { let d = this.dyn; if (this.fa > 1 / 52) d *= this.fa > 1 / 40 ? .86 : .94; else if (this.fa < 1 / 58.5 && this.fc > 260) d *= 1.05; d = clamp(d, .5, 1.12); if (Math.abs(d - this.dyn) > .01) { this.dyn = d; if (d <= .56 && this.q === Q.high) { this.q = Q.medium; this.dyn = .85; this.applyQ() } else this.resize(); this.fc = 0; this.fa = 1 / 57 } }
+    requestAnimationFrame(this.loop); if (document.hidden) { this.last = this.cb0 = now; return }
+    // 120 Hz screens: draw every second refresh, an even 60 fps that the tablet can hold without heating up
+    const iv = this.iv ||= []; iv.push(now - (this.cb0 || now)); this.cb0 = now; if (iv.length >= 40) { iv.sort((a, b) => a - b); this.div = Math.max(1, Math.floor(1000 / Math.max(2, iv[10]) / 57)); iv.length = 0 }
+    this.skip = (this.skip || 0) + 1; if (this.skip < (this.div || 1) && now - this.last < 15) return; this.skip = 0
+    const raw = (now - this.last) / 1000; this.last = now; this.frame(Math.min(raw, .1))
+    this.fa = lerp(this.fa || 1 / 60, Math.min(raw, .1), .06); this.hud.fps = 1 / this.fa; this.fc = (this.fc || 0) + 1
+    if (this.quality === 'auto' && this.fc > 75 && !this.paused && this.mode !== 'busy') this.adapt(now)
+  }
+  /** Dynamic resolution. A level that was too slow is not tried again for a while, twice as long each time. */
+  adapt(now) {
+    let d = this.dyn; if (this.fa > 1 / 53) { this.lid = d * .97; this.hold = Math.min(240e3, (this.hold || 10e3) * 2); this.lidT = now + this.hold; d *= this.fa > 1 / 40 ? .84 : .92 } else if (this.fa < 1 / 58 && this.fc > 300) { d *= 1.06; if (d > this.lid && now < this.lidT) return } else return
+    d = clamp(d, .5, 1.12); if (Math.abs(d - this.dyn) < .01) return; this.dyn = d; this.fc = 0; this.fa = 1 / 57
+    if (d <= .56 && this.q === Q.high) { this.q = Q.medium; this.dyn = .85; this.applyQ() } else this.resize()
   }
 }

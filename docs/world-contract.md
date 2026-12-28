@@ -1,25 +1,40 @@
-# Contract: map assets (Blender) -> engine
+# Contract: maps (Blender) -> engine
 
-Owner of the map: `blender/world.py`, `blender/trees.py`, `blender/props.py` (new files are fine; `common.py` is shared: only add, never change signatures).
-Owner of engine/car/sky/textures: main agent (`src/game`, `blender/car.py`, `sky.py`, `textures.py`).
+One folder per map, nothing shared between maps except `blender/common.py`, `sky.py`, `skypack.py`, `pack.mjs` (owner: engine; add helpers to your own folder instead) and the tiling textures in `public/assets/`.
 
-Raw GLBs go to `blender/out/` (I run the compression step); data files go to `public/assets/`.
+- Scripts: `blender/maps/<id>/*.py`. Raw output: `blender/out/<id>/` (`RAW` in common.py, git-ignored). Game files: `public/assets/maps/<id>/` (`ASSETS`).
+- Ids: `la`, `seoul`, `tokyo`, `london`.
+- Everything is modelled, painted and rendered in Blender. No downloads, no real company logos or brand names on signs (invent them). Real place names and landmarks are fine.
 
 | file | content |
 |---|---|
-| `blender/out/world.glb` | static world, already merged into spatial chunks. three.js Y-up. Mesh prefix `T_` near terrain, `F_` far terrain, rest anything |
-| `public/assets/track.json` | centre line samples every `ds` m: x,y,z (three.js axes), k curvature, bank, sun 0..1, sky 0..1, `half` road half width, `wall` max lateral, `tunnel`/`bridge` index ranges, chevrons, sunDir, `kinds` |
-| `public/assets/scatter.bin` | float32 × 7 per instance: kind, x, y, z, rand, rand2, sun |
-| `public/assets/foliage_c.webp`, `foliage_n.webp` + `foliage.json` | impostor atlas. json: `{cell:[w,h] uv size, kinds:{name:{row, views, w, h}}}` (w,h metres). c = sRGB albedo×AO + alpha (colour dilated into transparent area); n = view-space normal xyz (0..1) + alpha as translucency |
-| `blender/out/props.glb` | instanced prop prototypes, one node per kind (origin at ground, metres) and `public/assets/props.json`: `{kind:[[x,y,z,yaw,scale,sun],...]}` |
+| `out/<id>/world.glb` | static world merged into spatial chunks (material x ~220 samples of track). three.js Y-up. Mesh name prefix `T_` near terrain, `F_` far things (no shadows), rest anything |
+| `track.json` | centre line samples every `ds` ~2 m: x,y,z (three.js axes), k curvature, bank (clamped +-13 m), sun 0..1, sky 0..1, `half` 11.5, `wall` 12.25, `tunnel` [a,b] or null, `tunnelU`, `bridge` [a,b] or null, `sunDir` (three.js, unit), `kinds`, `name`, `garage` (metres along the track where the menu shows the car, with the best backdrop), `env` (below) |
+| `scatter.bin` | float32 x 7 per plant: kind index, x, y, z, rand, rand2, sun |
+| `foliage_c.webp`, `foliage_n.webp`, `foliage.json` | impostor atlas `{cell:[w,h] uv size, kinds:{name:{row, views, w, h}}}`; c = sRGB albedo x AO + alpha (colour dilated), n = view-space normal + alpha as translucency. The 4 views are different individuals |
+| `out/<id>/props.glb` + `props.json` | instanced prototypes (origin at ground, metres, face +Z) and `{kind:[[x,y,z,yaw,scale,sun],...]}`, yaw = `rotation.y` |
+| `out/<id>/sky.npy` | linear HDR upper hemisphere panorama; `skyp <id>` turns it into `sky.webp` |
 
-Material names (engine replaces them with its own shaders): `Terrain` (COLOR_0 = sunVis, skyAO, gravelVerge), `Road` (uv = lateral m, distance m; COLOR_0 = sunVis, skyVis, curvature), `Concrete`, `Steel`, `Curb` (COLOR_0.g 0/1 = white/red), `TunnelWall` (uv metres), `Lamp` (emissive), `White`, `Red`, `Dark`; everything outside Terrain/Road/Curb: COLOR_0 = (sunVis, skyVis, 1), uv in metres.
-Any other material is used as exported from Blender (base colour, metallic, roughness, emissive, textures painted/rendered in Blender) with COLOR_0 as (sunVis, skyVis, 1); emissive `Window*` materials glow.
+## Road (fixed, the game's physics and road shader rely on it)
+`half` 11.5, `wall` 12.25, surface to +-13.6 m, curbs 10.75..11.75, barriers with their face at 12.45..12.55, tunnel arch radius 12.95 with lamp strips at +-6.4 m, 7.0 m up. Nothing within |lateral| < 12.8 below 5 m height. No self-crossing at the same level; parallel sections at least 45 m apart (or 8 m of height). Radius >= 55 m, grade <= 7 %. Start on a straight of at least 350 m, with at least 80 m of straight before the line. Laps of 3.5 to 5 km with 2-3 heavy braking corners, a few fast sweepers and at least one long flat-out section.
 
-## Map notes (written by the map agent)
+## Materials (the engine swaps these for its own shaders)
+`Terrain` (COLOR_0 = sunVis, skyAO, gravelVerge), `Road` (uv = lateral m, distance m; COLOR_0 = sunVis, skyVis, curvature), `Concrete`, `Steel`, `Curb` (COLOR_0.g 0/1 = white/red), `TunnelWall` (uv metres), `Lamp` (emissive), `White`, `Red`, `Dark`.
+Any other material is used as exported (base colour, metallic, roughness, normal, emissive, textures made in Blender). Materials called `Window*` or `Neon*` glow: their emissive texture/colour is what lights a night skyline.
+COLOR_0 outside Terrain/Road/Curb = (sunVis, skyVis, 1). **COLOR_0 is data, never a tint.**
+**Alpha of COLOR_0 = baked artificial light 0..1** (street lamps, shop fronts, floodlights), used only when `env.lamp` is set. Bake it from your real lamp positions, as pools on the road and up the facades. Without `env.lamp`, alpha is ignored. On daytime maps write 1.
+There is one water plane at y = 0 across the map (rivers, bays); keep land above 0.4 m and the river bed below -1.
 
-- Build order: `atlas.py` (textures) -> `trees.py` (foliage atlas, slow) -> `world.py` (imports `layout.py`, `landmarks.py`) -> `props.py` -> `check.py` (numeric checks) / `view.py` (Cycles previews).
-- Road: `half` 11.5, `wall` 12.25, surface to +-13.6 m, banking clamp +-13. `tunnelU` = arch perimeter in metres = max uv.x of `TunnelWall`.
-- Foliage: 4 `views` per row are different individuals, not angles: choose one per instance (oak view 3 = olive; bush = mastic, rosemary, broom, bougainvillea; grass 2/3 have flowers). `rock` is no longer a scatter kind.
-- `props.json` yaw is `rotation.y`; prototypes face +Z. Boats have y = 0 (sea level).
-- Extra materials (Blender base colour etc. kept): `WindowVillage0..5` (texture + emissive map), `RoofTile`, `StoneWall`, `Rock`, `Signs`, `PropPalette` (palette texture with roughness/metallic), `PitGlass`, `Wood`, `WindowPit`, `WindowLamp`, `WindowRed`. COLOR_0 on all of them is data (sun, sky, 1), never a tint: three.js multiplies it into the base colour unless `vertexColors` is off or the shader reads it.
+## `env` in track.json (all optional)
+`time`: `sunset` | `day` | `dusk` | `night`. The engine derives light, fog and exposure for clear, cloudy and rainy weather from it. Overrides: `sun` [r,g,b], `sunI`, `envI`, `fog` [r,g,b], `fogD`, `haze` [r,g,b], `hor` [r,g,b] (horizon colour), `lamp` [r,g,b] (colour of the baked artificial light, linear, roughly 0..1), `lampI` (strength, default 1). At night `sunDir` is the moon.
+
+## Budgets (a tablet has to hold 60 fps: this is as important as looks)
+- Visible from the driving line: <= 160k triangles on average, <= 250k at worst; <= 70 draw calls on average, <= 120 at worst. Whole `world.glb` <= 450k triangles, <= 220 meshes.
+- Few materials: facades share 2-4 texture atlases (<= 2048 px each); do not give each building its own material. Far skyline: flat boxes with the same window atlas.
+- Download per map after packing <= 7 MB, of which textures <= 3 MB.
+- Buildings hide what is behind them: do not model what the driver can never see (backs, roofs out of sight, second rows fully covered). Detail goes within 60 m of the road and into the landmarks.
+
+## Tools (in the scratchpad S=/tmp/claude-0/s/927118276399/scratchpad)
+- `$S/blend <id> <script.py>` runs a script of your map. `$S/pack <id>` compresses your GLBs and refreshes the manifests. `$S/skyp <id>` packs the sky.
+- `$S/mapshot <id> 120 640:2 900:0:rain @x,y,z,tx,ty,tz` takes in-game screenshots (sample index[:camera 0 chase, 1 hood, 2 bumper[:clear|cloud|rain]], or a free view) into `$S/shots_<id>/game_N.png` and prints triangles and draw calls. This is the real renderer: judge the look here, not in Cycles.
+- They share the machine with other agents through a job queue, so a command can wait. Any other heavy command: `$S/heavy <cmd>`.

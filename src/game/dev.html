@@ -1,6 +1,17 @@
 <!doctype html><title>engine dev</title><style>html,body{margin:0;height:100%;background:#000}canvas{width:100%;height:100%;display:block}</style><canvas id=c></canvas>
 <script type=module>
+// ?map=la&q=high   devShot('120[:cam[:weather]]' | '@x,y,z,tx,ty,tz[:weather]') draws one frame and returns its cost
 import { createEngine } from './index.js'
+const q = new URLSearchParams(location.search)
 history.replaceState(0, '', '/')
-try { const e = await createEngine(document.getElementById('c')); e.manual = true; e.setQuality(new URLSearchParams(location.search).get('q') || window.Q || 'medium'); await e.load(); window.E = e } catch (x) { window.ERR = x.stack; console.error(x.stack) }
+window.devShot = a => {
+  const E = window.E, m = E.me, free = a[0] === '@', [p, c, w] = free ? [a.slice(1).split(':')[0], 0, a.split(':')[1]] : a.split(':')
+  if (E.mode !== 'race') { E.startRace({ laps: 3, opponents: 3 }); E.hud.state = 'racing'; E.paused = false }
+  E.weather(w || 'clear'); E.camMode = +c || 0
+  const s = free ? 100 : +p * E.track.ds; m.reset(s, 0); m.vx = Math.cos(m.yaw) * 50; m.vz = Math.sin(m.yaw) * 50; m.speed = m.spd = 50; m.gear = 4
+  E.grid.forEach((v, i) => { if (v !== m) { v.reset((s + 14 + i * 13) % E.track.L, i % 2 ? -4 : 4); v.vx = v.vz = 0; v.sync(1 / 60) } })
+  E.ex = undefined; m.sync(1 / 60); E.camera(0, true); if (free) { const v = p.split(',').map(Number), cam = E.camera; E.camera = () => { E.cam.position.set(v[0], v[1], v[2]); E.cam.up.set(0, 1, 0); E.cam.lookAt(v[3], v[4], v[5]); E.cam.updateMatrixWorld() }; E.paused = false; E.frame(0); E.camera = cam } else { E.mode = 'race'; E.frame(0) }
+  const i = E.r.info; return { tris: i.render.triangles, calls: i.render.calls, textures: i.memory.textures, geometries: i.memory.geometries }
+}
+try { const e = await createEngine(document.getElementById('c')); e.manual = true; e.setQuality(q.get('q') || window.Q || 'medium'); await e.load(undefined, q.get('map') || 'la'); window.E = e } catch (x) { window.ERR = x.stack; console.error(x.stack) }
 </script>

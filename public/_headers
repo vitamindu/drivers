@@ -1,7 +1,18 @@
 /code/*
   Cache-Control: public, max-age=31536000, immutable
+# Game data is requested as name?v=<hash>, so it never changes under one address ...
 /assets/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=31536000, immutable
+# ... except the lists that hold the hashes, and the map pictures.
+/assets/manifest.json
+  ! Cache-Control
+  Cache-Control: no-cache
+/assets/maps/:map/manifest.json
+  ! Cache-Control
+  Cache-Control: no-cache
+/assets/maps/:map/thumb.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin

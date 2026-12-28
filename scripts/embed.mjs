@@ -15,7 +15,7 @@ files.forEach((f, i) => {
   const data = fs.readFileSync(path.join(dist, f)), url = '/' + f.split(path.sep).join('/')
   fs.writeFileSync(path.join(out, `f${i}.bin`), data)
   imports.push(`import f${i} from './f${i}.bin'`)
-  const cache = url.startsWith('/code/') ? 'public, max-age=31536000, immutable' : url.startsWith('/assets/') ? 'public, max-age=3600' : 'no-cache'
+  const cache = /\/manifest\.json$/.test(url) ? 'no-cache' : /\/thumb\.webp$/.test(url) ? 'public, max-age=86400' : /^\/(code|assets)\//.test(url) ? 'public, max-age=31536000, immutable' : 'no-cache' // same rules as public/_headers
   rows.push(`  ${JSON.stringify(url)}: [f${i}, ${JSON.stringify(TYPES[url.split('.').pop()] || 'application/octet-stream')}, ${JSON.stringify(cache)}, '"${createHash('sha256').update(data).digest('hex').slice(0, 20)}"'],`)
 })
 fs.writeFileSync(path.join(out, 'index.js'), `${imports.join('\n')}
@@ -40,4 +40,6 @@ delete config.$schema
 config.main = 'index.js'
 config.rules = [{ type: 'Data', globs: ['**/*.bin'], fallthrough: false }]
 fs.writeFileSync(path.join(out, 'wrangler.json'), JSON.stringify(config, null, 2))
-console.log(files.length, 'files embedded')
+const mb = files.reduce((a, f) => a + fs.statSync(path.join(dist, f)).size, 0) / 1e6
+console.log(files.length, 'files embedded,', mb.toFixed(1), 'MB')
+if (mb > 60) throw new Error('A Worker may hold at most 64 MB; use `npm run deploy` (static assets) instead')

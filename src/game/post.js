@@ -32,7 +32,8 @@ void main() { vec2 d = vUv - c0; float r = length( d * vec2( asp, 1. ) ); vec3 c
   setTaps(n) { if (this.final.defines.TAPS !== n) { this.final.defines.TAPS = n; this.final.needsUpdate = true } }
   size(w, h, samples) {
     w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (this.w === w && this.h === h && this.s === samples) return
-    this.w = w; this.h = h; this.s = samples; this.rt?.dispose(); this.mips.forEach(m => m.dispose()); const o = { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }
+    this.w = w; this.h = h; this.s = samples; this.rt?.dispose(); this.mips.forEach(m => m.dispose()); const small = this.r.extensions.has('EXT_color_buffer_float'), o = { type: small ? THREE.UnsignedInt101111Type : THREE.HalfFloatType, format: small ? THREE.RGBFormat : THREE.RGBAFormat, // half the memory traffic of RGBA16F; nothing reads alpha
+       depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }
     this.rt = new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, samples }); this.mips = []; let a = w, b = h
     for (let i = 0; i < this.levels; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, o)) }
     this.final.uniforms.px.value.set(1 / w, 1 / h); this.final.uniforms.asp.value = w / h

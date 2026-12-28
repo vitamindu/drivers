@@ -3,8 +3,12 @@ import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW = os.path.join(ROOT, 'blender', 'out')          # uncompressed intermediate files (git-ignored)
-os.makedirs(RAW, exist_ok=True)
+# A script in blender/maps/<id>/ (or MAP=<id> in the environment) works on that map's own folders.
+_d = os.path.dirname(os.path.abspath(sys.argv[0]))
+MAP = os.environ.get('MAP') or (os.path.basename(_d) if os.path.basename(os.path.dirname(_d)) == 'maps' else '')
+RAW = os.path.join(ROOT, 'blender', 'out', MAP)     # uncompressed intermediate files (git-ignored)
+ASSETS = os.path.join(ROOT, 'public', 'assets', *(['maps', MAP] if MAP else []))      # what the game loads
+os.makedirs(RAW, exist_ok=True); os.makedirs(ASSETS, exist_ok=True)
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
