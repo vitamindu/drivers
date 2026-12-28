@@ -5,6 +5,7 @@
 // which every client estimates from request/echo pairs, keeping the sample with the smallest round trip.
 import { NetRoom } from './netRoom.js'
 import { WEATHERS } from './settings.js'
+import { mapId, FIRST_MAP, MAP_IDS } from './maps.js'
 
 export const MAX_PLAYERS = 6
 const GRID_LEAD = 1500 // ms between the host pressing start and the intro, so everyone hears about it first
@@ -22,13 +23,15 @@ function cleanState(s) {
 }
 function cleanGo(g) {
   if (!g || typeof g.id !== 'string' || !Number.isFinite(g.at) || !Array.isArray(g.order)) return null
-  return { id: g.id.slice(0, 24), at: g.at, laps: Math.round(fin(g.laps, 1, 5, 2)), weather: WEATHERS.includes(g.weather) ? g.weather : 'clear', order: [...new Set(g.order.filter(x => typeof x === 'string'))].slice(0, MAX_PLAYERS) }
+  return { id: g.id.slice(0, 24), at: g.at, map: mapId(g.map), laps: Math.round(fin(g.laps, 1, 5, 2)), weather: WEATHERS.includes(g.weather) ? g.weather : 'clear', order: [...new Set(g.order.filter(x => typeof x === 'string'))].slice(0, MAX_PLAYERS) }
 }
 
 export class Versus extends EventTarget {
   status = 'checking' // checking | ready | none | lost
   room = null
-  cfg = { laps: 2 }
+  cfg = { laps: 2, map: FIRST_MAP }
+  known = false       // the party's settings have arrived (or are ours to choose)
+  #maps = { lm: null, lf: null } // the map this page has ready, or could not load
   #sync = null
 
   connect() {
@@ -47,7 +50,7 @@ export class Versus extends EventTarget {
     for (const p of this.api?.peers() || []) {
       const r = p.presence.rm
       if (p.me || !r || typeof r.id !== 'string' || !/^r[a-z0-9]{6}$/.test(r.id)) continue
-      out.set(r.id, { id: r.id, host: str(r.host, 12) || '이름 없음', n: Math.round(fin(r.n, 1, MAX_PLAYERS, 1)), racing: r.racing === true })
+      out.set(r.id, { id: r.id, map: MAP_IDS.includes(r.map) ? r.map : null, host: str(r.host, 12) || '이름 없음', n: Math.round(fin(r.n, 1, MAX_PLAYERS, 1)), racing: r.racing === true })
     }
     return [...out.values()].sort((a, b) => a.racing - b.racing || b.n - a.n)
   }
@@ -65,7 +68,9 @@ export class Versus extends EventTarget {
     this.go = this.race = null
     this.echo = {}
     this.best = null
-    this.mine = { n: str(me.name, 12), p: me.paint, r: false }
+    this.known = false
+    this.cfg = { ...this.cfg, map: mapId(me.map) } // stands only if this page ends up as the host
+    this.mine = { n: str(me.name, 12), p: me.paint, u: me.code || null, r: false, ...this.#maps }
     room.onPeers(() => this.#peers())
     room.onClosed(() => this.#dropped())
     for (let i = 0; i < 100 && !room.connected && this.room === room; i++) await new Promise(r => setTimeout(r, 80))
@@ -76,6 +81,7 @@ export class Versus extends EventTarget {
     if (this.room !== room) return
     const others = room.peers().filter(p => !p.me).map(p => fin(p.presence.j, 0, 1e9, 0))
     this.mine.j = others.length ? Math.max(...others) + 1 : 1
+    if (!others.length) this.known = true
     this.#push({ ...this.mine, c: this.cfg, q: Math.round(now()) })
     this.#sync = setInterval(() => this.#tick(), 700)
     this.#peers()
@@ -93,11 +99,16 @@ export class Versus extends EventTarget {
   #dropped() { if (this.room) { this.room = null; clearInterval(this.#sync); this.dispatchEvent(new Event('dropped')); this.#changed() } }
   #push(patch) { this.room?.presence(patch) }
 
+  /** What this page has loaded: the start waits for everyone who is ready. */
+  setMap(loaded, failed) { this.#maps = { lm: loaded, lf: failed }; Object.assign(this.mine ||= {}, this.#maps); this.#push(this.#maps); this.#changed() }
+
   /** Everyone in the party, host first. */
   get players() {
     if (!this.room) return []
     return this.room.peers().filter(p => p.me ? this.mine.j : Number.isFinite(p.presence.j))
-      .map(p => ({ id: p.peer, me: p.me, name: str(p.me ? this.mine.n : p.presence.n, 12) || '이름 없음', paint: cleanPaint(p.me ? this.mine.p : p.presence.p), ready: (p.me ? this.mine.r : p.presence.r) === true, j: p.me ? this.mine.j : p.presence.j, raw: p.presence }))
+      .map(p => ({ p, d: p.me ? this.mine : p.presence }))
+      .map(({ p, d }) => ({ id: p.peer, me: p.me, name: str(d.n, 12) || '이름 없음', paint: cleanPaint(d.p), ready: d.r === true, j: d.j, raw: p.presence,
+        code: typeof d.u === 'string' && /^[0-9a-f]{20}$/.test(d.u) ? d.u : null, loaded: d.lm === this.cfg.map, failed: d.lf === this.cfg.map }))
       .sort((a, b) => a.j - b.j || (a.id < b.id ? -1 : 1))
   }
   get host() { return this.players[0] || null }
@@ -105,12 +116,15 @@ export class Versus extends EventTarget {
 
   setReady(on) { this.mine.r = on; this.#push({ r: on }); this.#changed() }
   setCfg(patch) { this.cfg = { ...this.cfg, ...patch }; this.#push({ c: this.cfg }); this.#changed() }
-  get canStart() { return this.isHost && this.players.filter(p => p.me || p.ready).length > 1 }
+  /** Who would race now, and who is ready but still has no map. */
+  get grid() { return this.players.filter(p => (p.me || p.ready) && p.loaded) }
+  get waiting() { return this.players.filter(p => !p.me && p.ready && !p.loaded) }
+  get canStart() { const g = this.grid; return this.isHost && g.length > 1 && g.some(p => p.me) }
   start(weather) {
     if (!this.canStart) return
-    const order = this.players.filter(p => p.me || p.ready).slice(0, MAX_PLAYERS).map(p => p.id)
+    const order = this.grid.slice(0, MAX_PLAYERS).map(p => p.id)
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] } // a fair grid
-    this.go = { id: rid(), at: Math.round(now() + GRID_LEAD), laps: this.cfg.laps, weather, order }
+    this.go = { id: rid(), at: Math.round(now() + GRID_LEAD), map: this.cfg.map, laps: this.cfg.laps, weather, order }
     this.#push({ go: this.go })
     this.#begin(this.go, 0)
   }
@@ -126,13 +140,14 @@ export class Versus extends EventTarget {
     this.#advertise()
   }
   #advertise() {
-    const ad = this.isHost ? { id: this.id, host: this.mine.n, n: this.players.length, racing: !!this.race && !this.race.over } : null, key = JSON.stringify(ad)
+    const ad = this.isHost ? { id: this.id, host: this.mine.n, map: this.cfg.map, n: this.players.length, racing: !!this.race && !this.race.over } : null, key = JSON.stringify(ad)
     if (key !== this.advert) { this.advert = key; this.api?.presence({ rm: ad }) }
   }
   #peers() {
     if (!this.room) return
     const t = now(), host = this.host
     for (const p of this.players) if (!p.me && Number.isFinite(p.raw.q) && this.echo[p.id]?.q !== p.raw.q) this.echo[p.id] = { q: p.raw.q, t }
+    if (host?.me) this.known = true
     if (host && !host.me) {
       if (this.clockOf !== host.id) { this.clockOf = host.id; this.best = null }
       const self = this.players.find(p => p.me), a = self && host.raw.a?.[self.id]
@@ -142,7 +157,7 @@ export class Versus extends EventTarget {
         if (rtt >= 0 && rtt < 5000 && (!this.best || rtt < this.best.rtt || t - this.best.t > 20000)) this.best = { rtt, t, off: a[2] + rtt / 2 - t }
       }
       const c = host.raw.c
-      if (c) this.cfg = { laps: Math.round(fin(c.laps, 1, 5, 2)) }
+      if (c) { this.cfg = { laps: Math.round(fin(c.laps, 1, 5, 2)), map: mapId(c.map) }; this.known = true }
       const go = cleanGo(host.raw.go)
       if (go && go.id !== this.go?.id) {
         const mine = !!self && go.order.includes(self.id)
@@ -167,7 +182,7 @@ export class Versus extends EventTarget {
     this.#changed()
   }
   #begin(go, off) {
-    const players = go.order.map(id => this.players.find(p => p.id === id)).filter(Boolean).map(({ id, me, name, paint }) => ({ id, me, name, paint }))
+    const players = go.order.map(id => this.players.find(p => p.id === id)).filter(Boolean).map(({ id, me, name, paint, code }) => ({ id, me, name, paint, code }))
     if (players.length < 2 || !players.some(p => p.me)) return
     const race = this.race = { id: go.id, ids: players.map(p => p.id), st: {}, over: false }
     this.mine.r = false
@@ -180,7 +195,7 @@ export class Versus extends EventTarget {
       send: s => { if (this.race === race) this.#push({ s }) },
       finish: ms => { if (this.race === race) this.#push({ f: ms }) },
     }
-    this.dispatchEvent(new CustomEvent('race', { detail: { laps: go.laps, weather: go.weather, net } }))
+    this.dispatchEvent(new CustomEvent('race', { detail: { map: go.map, laps: go.laps, weather: go.weather, net, race } }))
   }
   /** Back to the party screen: from a finished race, or giving up on one. */
   endRace() { if (this.race) { this.race.over = true; this.race = null; this.#push({ out: true, s: null }); this.#changed() } }

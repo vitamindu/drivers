@@ -4,7 +4,9 @@
 // owned upgrades, with earnings kept per device and only ever growing. Two copies of a save (two
 // devices, or a guest and an account) therefore merge without losing or duplicating anything.
 
-export const SCHEMA = 2
+import { MAP_IDS, FIRST_MAP } from './maps.js'
+
+export const SCHEMA = 3
 export const START_CREDITS = 1000
 export const MAX_LEVEL = 5
 export const UPGRADE_COST = [600, 1200, 2200, 3600, 5500]
@@ -38,10 +40,14 @@ export const DIFFICULTY = [[0.2, '초급'], [0.45, '중급'], [0.7, '고급'], [
 const COUNTERS = ['earned', 'races', 'wins', 'podiums']
 const MIN_LAP = 5000, MAX_TIME = 3600000
 
+const TIMES = ['lap', 'r1', 'r2', 'r3', 'r4', 'r5']
+const noRecords = () => ({ lap: null, r1: null, r2: null, r3: null, r4: null, r5: null, drift: 0, speed: 0 })
+export const recordsOf = (p, map) => p.records[map] || noRecords()
+
 export const blank = () => ({
   v: SCHEMA, nickname: '', createdAt: Date.now(), updatedAt: Date.now(),
   counters: {}, upgrades: { engine: 0, handling: 0, nitro: 0 }, paint: PAINTS[0].id,
-  records: { lap: null, r1: null, r2: null, r3: null, r4: null, r5: null, drift: 0, speed: 0 },
+  records: Object.fromEntries(MAP_IDS.map(id => [id, noRecords()])),
   board: true,
 })
 
@@ -53,6 +59,8 @@ const MIGRATIONS = {
     counters: { v1: { earned: Math.max(0, (+s.credits || 0) - START_CREDITS + spentOn(s.upgrades || {})), races: +s.races || 0, wins: +s.wins || 0, podiums: 0 } },
     records: { lap: s.bestLap ?? null },
   }),
+  // v2 had a single map.
+  2: s => ({ ...s, v: 3, records: { [FIRST_MAP]: s.records || {} } }),
 }
 
 /** Any stored value -> a valid current save, or null. Throws 'newer' for a save from a later version. */
@@ -77,9 +85,13 @@ function sanitize(s) {
     if (c && typeof c === 'object') b.counters[dev] = Object.fromEntries(COUNTERS.map(k => [k, count(c[k])]))
   for (const u of UPGRADES) b.upgrades[u.id] = Math.min(MAX_LEVEL, count(s.upgrades?.[u.id]))
   if (PAINTS.some(p => p.id === s.paint)) b.paint = s.paint
-  for (const k of ['lap', 'r1', 'r2', 'r3', 'r4', 'r5']) b.records[k] = validTime(s.records?.[k])
-  b.records.drift = count(s.records?.drift)
-  b.records.speed = Math.min(999, count(s.records?.speed))
+  // Maps this version does not know yet are kept: another device may be ahead.
+  for (const map of new Set([...MAP_IDS, ...Object.keys(s.records || {}).filter(k => /^[a-z]{2,16}$/.test(k)).slice(0, 30)])) {
+    const r = s.records?.[map], o = b.records[map] = noRecords()
+    for (const k of TIMES) o[k] = validTime(r?.[k])
+    o.drift = count(r?.drift)
+    o.speed = Math.min(999, count(r?.speed))
+  }
   b.board = s.board !== false
   return b
 }
@@ -93,8 +105,10 @@ export function merge(a, b) {
   for (const dev of new Set([...Object.keys(a.counters), ...Object.keys(b.counters)]).values())
     out.counters[dev] = Object.fromEntries(COUNTERS.map(k => [k, Math.max(a.counters[dev]?.[k] || 0, b.counters[dev]?.[k] || 0)]))
   for (const u of UPGRADES) out.upgrades[u.id] = Math.max(a.upgrades[u.id], b.upgrades[u.id])
-  for (const k of Object.keys(now.records))
-    out.records[k] = k === 'drift' || k === 'speed' ? Math.max(a.records[k], b.records[k]) : best(a.records[k], b.records[k])
+  for (const map of new Set([...Object.keys(a.records), ...Object.keys(b.records)])) {
+    const x = recordsOf(a, map), y = recordsOf(b, map)
+    out.records[map] = Object.fromEntries(Object.keys(x).map(k => [k, k === 'drift' || k === 'speed' ? Math.max(x[k], y[k]) : best(x[k], y[k])]))
+  }
   return out
 }
 
@@ -134,15 +148,15 @@ export function reward(result, cfg, newBestLap) {
 
 /** Fold a finish event into the save. Returns what is new for the results screen. */
 export function applyResult(p, dev, result, cfg) {
-  const lap = validTime(result.bestLapMs), time = validTime(result.timeMs)
+  const lap = validTime(result.bestLapMs), time = validTime(result.timeMs), rec = p.records[cfg.map] ||= noRecords()
   const raceKey = 'r' + (result.laps || cfg.laps)
-  const newLap = lap != null && (p.records.lap == null || lap < p.records.lap)
-  const newRace = time != null && raceKey in p.records && (p.records[raceKey] == null || time < p.records[raceKey])
+  const newLap = lap != null && (rec.lap == null || lap < rec.lap)
+  const newRace = time != null && raceKey in rec && (rec[raceKey] == null || time < rec[raceKey])
   const pay = reward(result, cfg, newLap)
-  if (newLap) p.records.lap = lap
-  if (newRace) p.records[raceKey] = time
-  p.records.drift = Math.max(p.records.drift, count(result.driftScore))
-  p.records.speed = Math.max(p.records.speed, Math.min(999, count(result.topSpeed)))
+  if (newLap) rec.lap = lap
+  if (newRace) rec[raceKey] = time
+  rec.drift = Math.max(rec.drift, count(result.driftScore))
+  rec.speed = Math.max(rec.speed, Math.min(999, count(result.topSpeed)))
   const contest = cfg.mode === 'race' && result.racers > 1
   bump(p, dev, { earned: pay.sum, races: 1, wins: +(contest && result.position === 1), podiums: +(contest && result.position <= 3) })
   return { ...pay, newLap, newRace }

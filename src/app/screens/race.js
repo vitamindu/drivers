@@ -1,5 +1,6 @@
 import { h, btn, num, fmtTime, unit } from '../dom.js'
 import { dialog } from '../overlay.js'
+import { mapOf } from '../maps.js'
 
 const gap = x => (x.timeMs == null ? '완주 전' : fmtTime(x.timeMs))
 
@@ -35,7 +36,7 @@ export function results(app, { result: r, outcome: o, cfg }) {
     update,
     el: h('section.screen.results', null,
       h('div.res-l', null,
-        h('p.lead', null, contest ? (r.position === 1 ? '우승했습니다' : r.position <= 3 ? '포디움에 올랐습니다' : '레이스 완료') : cfg.mode === 'race' ? '레이스 완료' : '타임어택 완료'),
+        h('p.where', null, mapOf(cfg.map).name), h('p.lead', null, contest ? (r.position === 1 ? '우승했습니다' : r.position <= 3 ? '포디움에 올랐습니다' : '레이스 완료') : cfg.mode === 'race' ? '레이스 완료' : '타임어택 완료'),
         h('div.place', { class: contest && r.position === 1 ? 'win' : '' }, head),
         h('ul.facts', null,
           contest && li('기록', fmtTime(r.timeMs), o.newRace),

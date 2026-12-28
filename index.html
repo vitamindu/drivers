@@ -2,14 +2,15 @@
 <html lang="ko" data-boot>
 <head>
 <meta charset="utf-8">
-<title>DRIVERS 해안 레이싱</title>
-<meta name="description" content="브라우저에서 바로 달리는 3D 아케이드 레이싱 게임입니다. 노을 지는 해안 서킷 코스타 세레나에서 하이퍼카 VANTIR R1을 몰고 드리프트와 부스터로 순위를 겨룹니다. 최대 6명 온라인 대전과 AI 레이스, 맑음·흐림·비 날씨가 있습니다. 차고 도색과 업그레이드, 터치·키보드·게임패드 조작을 지원합니다. Photorealistic arcade racing game, car racer, Asphalt-style.">
+<title>DRIVERS 레이싱</title>
+<meta name="description" content="브라우저에서 바로 달리는 3D 아케이드 레이싱 게임입니다. 로스앤젤레스, 서울, 도쿄, 런던의 서킷에서 하이퍼카 VANTIR R1을 몰고 드리프트와 부스터로 순위를 겨룹니다. 최대 6명 온라인 대전과 AI 레이스, 맑음·흐림·비 날씨가 있습니다. 차고 도색과 업그레이드, 터치·키보드·게임패드 조작을 지원합니다. Photorealistic arcade racing game, car racer, Asphalt-style.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e10">
 <meta name="color-scheme" content="dark">
 <style>
 html,body{margin:0;height:100%;background:#0b0e10;color:#f4efe8;overflow:hidden;font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
 #boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(48px,env(safe-area-inset-right)) max(44px,env(safe-area-inset-bottom)) max(48px,env(safe-area-inset-left));background:linear-gradient(#10181c 0%,#29292b 38%,#6b3a2a 56%,#c65a2b 63.5%,#15100e 64%,#0b0e10 100%);transition:opacity .6s}
+#boot .art{position:absolute;inset:0;z-index:-1;overflow:hidden;background:var(--sky)}#boot .art::after{content:"";position:absolute;inset:0;background:linear-gradient(#0b0e1040 30%,#0b0e10e6)}#boot .art>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1}#boot .art img{opacity:0;transition:opacity .4s}#boot .art img.on{opacity:1}
 #boot.out{opacity:0;pointer-events:none}
 #boot b{font:italic 900 clamp(72px,15vw,190px)/.8 "Sofia Sans Extra Condensed","Arial Narrow",Impact,sans-serif;letter-spacing:-.01em;margin-left:-.03em}
 #boot p{margin:26px 0 12px;display:flex;justify-content:space-between;font-size:15px;color:#d8cfc5}

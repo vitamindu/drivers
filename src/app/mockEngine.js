@@ -1,10 +1,13 @@
 // Development stand-in for src/game: the engine contract drawn in flat 2D.
-// ?mock=1 selects it, ?fast=1 shortens the lap so a whole race takes seconds.
-const FAST = new URLSearchParams(location.search).has('fast')
+// ?mock=1 selects it, ?fast=1 shortens the lap so a whole race takes seconds, ?dl=ms sets how long a map takes.
+// window.mockFail = true (or a map id) makes map downloads fail.
+const Q = new URLSearchParams(location.search), FAST = Q.has('fast'), DL = +Q.get('dl') || (FAST ? 150 : 900)
 const LAP = FAST ? 900 : 4200 // metres
 
-const outline = Array.from({ length: 90 }, (_, i) => {
-  const a = i / 90 * Math.PI * 2, r = 0.36 + 0.09 * Math.sin(a * 3 + 1) + 0.05 * Math.cos(a * 5)
+const WORLDS = { la: [3, '#2c4250', '#c98256', '#ffd08a'], seoul: [2, '#16213f', '#5a6396', '#e6a58e'], tokyo: [4, '#0b0c22', '#2a1a4a', '#8a2f73'], london: [5, '#5c6f7f', '#a2afb5', '#e6d3ac'] }
+let outline = []
+const shape = k => Array.from({ length: 90 }, (_, i) => {
+  const a = i / 90 * Math.PI * 2, r = 0.36 + 0.09 * Math.sin(a * k + 1) + 0.05 * Math.cos(a * (k + 2))
   return [0.5 + Math.cos(a) * r * 1.05, 0.5 + Math.sin(a) * r * 0.9]
 })
 const at = p => {
@@ -18,6 +21,24 @@ export async function createEngine(canvas) {
   let paint = { color: '#b3140f' }, cfg = null, paused = false, last = 0, clock = 0, x = 0, dist = 0, ais = [], drift = 0, total = 0, top = 0, spin = 0, cam = 0
   const input = { steer: 0, throttle: 0, brake: 0, nitro: false, drift: false, reset: false }
   const hud = { state: 'idle', countdown: 0, speed: 0, rpm: 0, gear: 1, nitro: 0, nitroActive: false, drifting: false, driftScore: 0, lap: 1, laps: 1, position: 1, racers: 1, time: 0, lapTime: 0, bestLap: null, progress: 0, wrongWay: false, fps: 60, map: [] }
+
+  let map = null, track = null, call = 0
+  const got = new Map() // id -> fraction downloaded
+  const failing = id => window.mockFail === true || window.mockFail === id
+  async function fetchMap(id, cb = () => {}) {
+    const run = got.get(id) || {}
+    got.set(id, run)
+    run.p ||= 0
+    while (run.p < 1) { await new Promise(r => setTimeout(r, DL / 20)); if (failing(id)) { got.delete(id); throw new Error('mock: ' + id) } run.p = Math.min(1, run.p + 0.05); cb(run.p) }
+  }
+  async function loadMap(id, cb) {
+    const me = ++call
+    if (id === map) return
+    if (!WORLDS[id]) throw new Error('no map ' + id)
+    await fetchMap(id, cb)
+    if (me !== call) return
+    map = id; outline = shape(WORLDS[id][0]); track = { name: id, lengthKm: 3.6 + WORLDS[id][0] / 5, map: outline }
+  }
 
   function begin() {
     Object.assign(hud, { state: 'intro', countdown: 0, speed: 0, rpm: 0.12, gear: 1, nitro: 0.4, lap: 1, laps: cfg.laps, position: 1 + cfg.opponents, racers: 1 + cfg.opponents, time: 0, lapTime: 0, bestLap: null, driftScore: 0, wrongWay: false })
@@ -36,7 +57,7 @@ export async function createEngine(canvas) {
     const auto = hud.state === 'racing' && cfg.assist?.autoAccel && !input.brake
     hud.nitroActive = input.nitro && hud.nitro > 0 && hud.state === 'racing'
     hud.nitro = Math.min(1, Math.max(0, hud.nitro + dt * (hud.nitroActive ? -0.3 : hud.drifting ? 0.12 : 0.03)))
-    const max = 300 + cfg.upgrades.engine * 8 + (hud.nitroActive ? 60 : 0), gas = auto ? 1 : input.throttle
+    const max = 300 + (cfg.upgrades?.engine || 0) * 8 + (hud.nitroActive ? 60 : 0), gas = auto ? 1 : input.throttle
     hud.speed += (gas ? (max - hud.speed) * 0.45 : -hud.speed * 0.3) * dt - input.brake * 160 * dt
     hud.speed = Math.max(0, hud.speed); top = Math.max(top, hud.speed)
     hud.gear = 1 + Math.min(6, Math.floor(hud.speed / 52)); hud.rpm = 0.3 + (hud.speed % 52) / 52 * 0.68
@@ -60,6 +81,7 @@ export async function createEngine(canvas) {
       if (hud.lap === cfg.laps) {
         hud.state = 'finished'; hud.drifting = false; total += drift; drift = 0
         const results = [{ name: 'player', timeMs: Math.round(hud.time), player: true }, ...ais.map(a => ({ name: a.name, timeMs: Math.round(a.time ?? hud.time + (LAP * cfg.laps - a.d) / a.v * 1000), player: false }))].sort((a, b) => a.timeMs - b.timeMs)
+        cfg.net?.finish(Math.round(hud.time))
         emit('finish', { position: results.findIndex(r => r.player) + 1, racers: results.length, timeMs: Math.round(hud.time), bestLapMs: hud.bestLap, laps: cfg.laps, topSpeed: Math.round(top), driftScore: Math.round(total), results })
       } else hud.lap++
     }
@@ -75,7 +97,7 @@ export async function createEngine(canvas) {
   }
   function draw(W, H) {
     const hz = H * (cam % 2 ? 0.4 : 0.48), sky = c.createLinearGradient(0, 0, 0, hz)
-    sky.addColorStop(0, '#2c4250'); sky.addColorStop(0.6, '#c98256'); sky.addColorStop(1, '#ffd08a')
+    const [, s0, s1, s2] = WORLDS[map]; sky.addColorStop(0, s0); sky.addColorStop(0.6, s1); sky.addColorStop(1, s2)
     c.fillStyle = sky; c.fillRect(0, 0, W, hz)
     c.fillStyle = '#fff1cf'; c.beginPath(); c.arc(W * 0.68, hz - H * 0.05, H * 0.035, 0, 7); c.fill()
     const sea = c.createLinearGradient(0, hz, 0, H); sea.addColorStop(0, '#d98f58'); sea.addColorStop(0.25, '#4d6570'); sea.addColorStop(1, '#1c2a30')
@@ -98,17 +120,18 @@ export async function createEngine(canvas) {
     if (cfg && !paused) sim(dt)
     if (cfg) hud.map = [{ p: dist, player: true }, ...ais.map(a => ({ p: a.d, player: false }))].map(({ p, player }) => { const [mx, my] = at(p / LAP); return { x: mx, y: my, player } })
     const W = canvas.width = canvas.clientWidth, H = canvas.height = canvas.clientHeight
-    draw(W, H)
+    if (map) draw(W, H)
   }
   requestAnimationFrame(loop)
 
   return {
-    input, hud, track: { name: '코스타 세레나', lengthKm: 4.2, map: outline },
-    async load(cb) { for (let i = 0; i <= 10; i++) { cb(i / 10); await new Promise(r => setTimeout(r, FAST ? 15 : 90)) } },
+    input, hud, get map() { return map }, get track() { return track },
+    load: (cb, id = 'la') => loadMap(id, cb), loadMap, preload: id => fetchMap(id).catch(() => {}),
     setQuality() {}, setAudio() {}, unlockAudio() {},
     showGarage(o) { cfg = null; hud.state = 'idle'; paint = o.paint }, setPaint(p) { paint = p },
     startRace(o) { cfg = o; paint = o.paint; begin() },
     pause() { paused = true }, resume() { paused = false }, restart() { begin() }, stop() { cfg = null; hud.state = 'idle' },
-    cycleCamera() { cam++ }, on(e, f) { (subs[e] ||= []).push(f) },
+    cycleCamera() { cam++ },
+    standing: () => (cfg.net ? cfg.net.players.map(p => ({ id: p.id, name: p.name, player: p.me, timeMs: p.me ? Math.round(hud.time) : cfg.net.state(p.id)?.f || null, gone: !p.me && !!cfg.net.state(p.id)?.gone })) : [{ name: 'player', player: true, timeMs: Math.round(hud.time) }]), on(e, f) { (subs[e] ||= []).push(f) },
   }
 }

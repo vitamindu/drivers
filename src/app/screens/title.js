@@ -1,6 +1,7 @@
 import { h, icon, btn } from '../dom.js'
 import { checkNickname } from '../profile.js'
 import * as store from '../store.js'
+import { mapOf } from '../maps.js'
 
 export function title(app) {
   const { auth } = app
@@ -30,7 +31,7 @@ export function title(app) {
   return {
     el: h('section.screen.title', null,
       h('h1.mark', null, 'DRIVERS'),
-      h('div.login', null, h('p.lead', null, '노을이 지기 전에, 코스타 세레나를 가장 빠르게'), login.el, signup.el, guestBtn.el, note)),
+      h('div.login', null, h('p.lead', null, `${mapOf(app.engine.map).name}에서 가장 빠른 드라이버가 되어 보세요`), login.el, signup.el, guestBtn.el, note)),
     update,
   }
 }

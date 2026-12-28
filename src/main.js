@@ -1,6 +1,9 @@
 import './styles/main.css'
 import './styles/hud.css'
 import { App } from './app/app.js'
+import { settings, loadSettings } from './app/settings.js'
+import { mapOf, FIRST_MAP } from './app/maps.js'
+import { mapArt } from './app/screens/mapart.js'
 
 const canvas = document.getElementById('scene')
 const boot = document.getElementById('boot'), msg = document.getElementById('boot-msg'), pct = document.getElementById('boot-pct'), bar = document.getElementById('boot-bar')
@@ -29,7 +32,10 @@ function fail(text, retry) {
   boot.append(b)
 }
 
-let engine
+let engine, fails = 0
+loadSettings()
+let map = settings.map // the one raced last
+boot.prepend(mapArt(map))
 async function start() {
   try {
     msg.textContent = '엔진을 준비하고 있습니다'
@@ -40,14 +46,15 @@ async function start() {
       : fail('게임을 시작하지 못했습니다', () => start())
   }
   try {
-    msg.textContent = '차량과 해안 서킷을 불러오는 중입니다'
+    msg.textContent = `${mapOf(map).name} 맵을 불러오고 있습니다`
     await engine.load(p => {
       const v = Math.min(1, Math.max(0, p || 0))
       bar.style.setProperty('--p', v)
       pct.textContent = Math.round(v * 100) + '%'
-    })
+    }, map)
   } catch (e) {
     console.error(e)
+    if (++fails > 1) map = FIRST_MAP
     return fail('파일을 불러오지 못했습니다. 연결을 확인해 주세요', () => start())
   }
   const app = new App(engine, canvas, document.getElementById('ui'))

@@ -1,5 +1,6 @@
 import { h, icon, btn, num } from '../dom.js'
 import { credits } from '../profile.js'
+import { mapOf } from '../maps.js'
 import { dialog, toast, toggleFullscreen, fsAvailable } from '../overlay.js'
 
 export const SYNC = {
@@ -9,25 +10,30 @@ const syncText = auth => (auth.kind === 'guest' ? '게스트' : SYNC[auth.sync] 
 
 export function hub(app) {
   const { auth } = app
-  const nick = h('b'), sync = h('small'), cr = h('b.cr')
+  const nick = h('b'), sync = h('small'), cr = h('b.cr'), pals = h('small'), asks = h('em', { hidden: true })
   const update = () => {
     if (!auth.profile) return
     nick.textContent = auth.profile.nickname
     sync.textContent = syncText(auth)
     cr.textContent = num(credits(auth.profile))
+    const f = app.friends, n = f.online.length
+    pals.textContent = auth.kind === 'guest' ? '로그인 필요' : f.status === 'on' ? (n ? `${n}명 접속 중` : f.friends.length ? '모두 오프라인' : '추가해 보세요') : f.status === 'expired' ? '다시 로그인' : '연결 중'
+    asks.hidden = !f.incoming.length
+    asks.textContent = String(f.incoming.length)
   }
   update()
-  const t = app.engine.track
+  const t = app.engine.track, map = mapOf(app.engine.map)
   return {
     el: h('section.screen.hub', null,
       h('header.top', null,
         h('div.mark.sm', null, 'DRIVERS'),
         h('div.top-r', null,
           h('div.credits', null, cr, h('span', null, '크레딧')),
+          h('button.chip', { onclick: () => app.show('friends') }, icon('friends', 24), h('span', null, h('b', null, '친구', asks), pals)),
           h('button.chip', { onclick: () => profileMenu(app) }, icon('user', 22), h('span', null, nick, sync)),
           fsAvailable() && h('button.ibtn', { 'aria-label': '전체 화면', onclick: toggleFullscreen }, icon('full')))),
       h('footer.dock', null,
-        h('div.car', null, h('h1', null, 'VANTIR R1'), h('p', null, `${t?.name || '코스타 세레나'} 해안 서킷${t?.lengthKm ? ` ${t.lengthKm.toFixed(1)} km` : ''}`)),
+        h('div.car', null, h('h1', null, 'VANTIR R1'), h('p', null, `${map.name} 서킷${t?.lengthKm ? ` ${t.lengthKm.toFixed(1)} km` : ''}`)),
         h('nav', null,
           btn('차고', () => app.show('garage'), { ic: 'garage' }),
           btn('기록', () => app.show('records'), { ic: 'trophy' }),

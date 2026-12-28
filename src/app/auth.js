@@ -4,7 +4,7 @@
 import * as store from './store.js'
 import { blank, load, merge, same, hasProgress, validTime, checkNickname } from './profile.js'
 
-async function api(method, path, body) {
+export async function api(method, path, body) {
   const res = await fetch('/api/' + path, { method, credentials: 'same-origin', signal: AbortSignal.timeout(12000), headers: body && { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
   if (!res.headers.get('Content-Type')?.includes('json')) throw new Error('no server')
   return { status: res.status, data: await res.json() }
@@ -24,6 +24,9 @@ export class Auth extends EventTarget {
     this.connected = this.#connect()
     addEventListener('online', () => { if (this.kind === 'account' && this.#dirty) this.#flush() })
   }
+  get id() { return this.#uid }
+  /** The server no longer knows this session. */
+  expire() { if (this.kind === 'account' && !this.expired) { this.expired = true; this.#setSync('expired') } }
   #emit(type = 'change') { this.dispatchEvent(new Event(type)) }
 
   /** Finds the server, and the session this browser is still signed in with. */
@@ -154,13 +157,14 @@ export class Auth extends EventTarget {
     this.#busy = this.#dirty = false
     this.kind = this.profile = this.#uid = null
     this.sync = ''
+    this.expired = false
   }
 
   // ---- leaderboard
   get canReadBoard() { return this.cloud === 'ready' }
-  /** Rows for one field ('lap', 'r1'..'r5'), fastest first. */
-  async leaderboard(field) {
-    const { status, data } = await api('GET', 'board?f=' + field)
+  /** Rows for one field ('lap', 'r1'..'r5') of one map, fastest first. */
+  async leaderboard(field, map) {
+    const { status, data } = await api('GET', `board?f=${field}&m=${map}`)
     if (status !== 200) throw new Error('board')
     return data.map(x => ({ me: x.me, nickname: checkNickname(x.nickname).value || '이름 없음', ms: validTime(x.ms) })).filter(r => r.ms != null)
   }
