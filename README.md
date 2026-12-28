@@ -8,6 +8,8 @@
 ## 맵
 
 로스앤젤레스, 서울, 도쿄, 런던. 맵 하나는 `public/assets/maps/<id>`에 들어가고 `blender/maps/<id>`의 스크립트로 만듭니다. 새 맵이 지켜야 할 규칙은 `docs/world-contract.md`에 있습니다. 목록은 `src/app/maps.js`입니다.
+코스 모양은 `blender/lapcheck.py`로 검사합니다(코너 수, 직선 비율, 반경, 경사). 도로 폭은 34 m입니다.
+코스 모양을 바꾸면 `src/app/maps.js`의 `CIRCUITS`를 올리고 옛 기록을 비워야 합니다(`src/app/profile.js`, `server/accounts.js`).
 맵 파일을 바꾼 뒤에는 `node blender/pack.mjs`로 `manifest.json`을 다시 만들어야 합니다.
 
 ## 글꼴
