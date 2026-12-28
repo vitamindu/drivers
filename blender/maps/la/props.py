@@ -31,7 +31,7 @@ class Geo:
         if cap: s.add(V[:n], [tuple(range(n))[::-1]], m); s.add(V[n:], [tuple(range(n))], m)
     def panel(s, x0_, x1_, z0, z1, y, m, uv, back=None):
         """textured board facing -Y; uv = (u0,v0,u1,v1) in 1/16 atlas units"""
-        a, b, c, d = [k/16 for k in uv]; e = .0012; q = [(x0_, y, z0), (x1_, y, z0), (x1_, y, z1), (x0_, y, z1)]; s.add(q, [(0,1,2,3)], m, [(a+e, b+e), (c-e, b+e), (c-e, d-e), (a+e, d-e)])
+        a, b, c, d = uv[0]/32, uv[1]/16, uv[2]/32, uv[3]/16; e = .0010; q = [(x0_, y, z0), (x1_, y, z0), (x1_, y, z1), (x0_, y, z1)]; s.add(q, [(0,1,2,3)], m, [(a+e, b+e), (c-e, b+e), (c-e, d-e), (a+e, d-e)])
         if back is not None: s.add([(p[0], p[1]+.03, p[2]) for p in q], [(3,2,1,0)], back)
     def done(s, name, ao=None):
         for f, mi in zip(s.F, s.M):
@@ -44,7 +44,7 @@ class Geo:
 steel = mat('PropSteel', (.42,.43,.44), 0.9, .42); dark = mat('PropDark', (.025,.026,.03), rough=.6); white = mat('PropWhite', (.74,.73,.70), rough=.5); red = mat('PropRed', (.50,.022,.018), rough=.5); rubber = mat('Rubber', (.018,.018,.019), rough=.9); signs = tmat('Signs', 'signs', rough=.55); lamp = mat('WindowLamp', (.9,.75,.5), emit=(1,.68,.36), estr=9.); rlamp = mat('WindowRed', (.5,.02,.01), emit=(1,.05,.02), estr=7.)
 # ---- rocks: fractured (plane-cut) and displaced boulders
 rockm = tmat('Rock', 'rockt', rough=.95)
-for k, (sx, sy, sz, tri) in enumerate(((1.25,.95,.80,560), (.95,1.1,1.05,480), (1.7,1.05,.55,520), (.55,.60,.40,220))):
+for k, (sx, sy, sz, tri) in enumerate(((1.25,.95,.80,220), (.95,1.1,1.05,200), (1.7,1.05,.55,210))):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1.); V = np.array([v.co[:] for v in bm.verts]); q = np.random.default_rng(30+k)
     for _ in range(15): n = q.normal(size=3); n /= np.linalg.norm(n); d = V@n; lim = q.uniform(.62, .92); V -= np.maximum(0, d-lim)[:, None]*n*.94
     V *= 1+.10*fbm(V[:, 0]+V[:, 2]*.7+k*7, V[:, 1]-V[:, 2]*.6, 1.6, 4, 40+k)[:, None]+.03*fbm(V[:, 0]*3+V[:, 2]*2, V[:, 1]*3+V[:, 2], 1.5, 3, 50+k)[:, None]; V *= [sx, sy, sz]; V[:, 2] += sz*.62
@@ -59,24 +59,70 @@ for nm, u in (('chevron_l', (0,12,4,16)), ('chevron_r', (4,12,8,16)), ('board100
 BR = [(0,10,8,12), (8,10,16,12), (0,8,8,10), (8,8,16,10), (0,2,8,4), (8,2,16,4)]
 for k, u in enumerate(BR):
     G = Geo(); G.box((0, .05, 1.02), (3.04, .04, .80), white); G.panel(-3, 3, .26, 1.78, .005, signs, u); [G.box((x, .22, .5), (.04, .12, .8), steel) for x in (-2.4, 0, 2.4)]; G.done(f'banner{k}')
-for k, u in enumerate((BR[1], BR[0], (8,0,16,2))):       # hoarding on a lattice frame
-    G = Geo(); G.box((0, .12, 5.2), (6.1, .10, 1.6), dark); G.panel(-6, 6, 3.7, 6.7, .015, signs, u); [G.cyl((x, .35, -.6), (x, .35, 6.6), .11, .09, steel, 6) for x in (-4, 0, 4)]; [G.cyl((x, .35, 3.4), (x, 2.0, -.4), .06, .06, steel, 5) for x in (-4, 4)]; [G.cyl((x, -.7, 6.95), (x, .1, 6.75), .025, .025, steel, 4) for x in (-3.5, 0, 3.5)]; [G.box((x, -.72, 6.95), (.35, .07, .04), lamp) for x in (-3.5, 0, 3.5)]; G.done(f'hoarding{k}')
+BB = ((16,5,24,10), (24,5,32,10), (16,0,24,5), (24,0,32,5))
+for k, u in enumerate(BB):                                # billboards 11 x 6.9 m on a monopole with catwalk and lamps
+    G = Geo(); w, z0, z1 = 5.5, 7.2, 14.07; G.box((0, .45, (z0+z1)/2), (w+.12, .28, (z1-z0)/2+.12), dark); G.panel(-w, w, z0, z1, .15, signs, u); G.cyl((0, .6, -1), (0, .6, z0+1), .48, .42, steel, 10); G.box((0, .5, z0-.35), (w*.9, .12, .16), steel); G.box((0, -.45, z0-.28), (w, .45, .04), steel)
+    for x in (-3.9, -1.3, 1.3, 3.9): G.cyl((x, .2, z0-.3), (x, -1.5, z0-.25), .03, .03, steel, 4); G.box((x, -1.5, z0-.15), (.4, .10, .07), lamp)
+    G.panel(-w, w, z0, z1, .76, signs, BB[(k+1) % 4]); q = G.F.pop(); G.F.append(q[::-1]); G.done(f'billboard{k}')
+FW = ((16,13,24,16), (24,13,32,16), (16,10,24,13), (24,10,32,13))
+for k, (a, b) in enumerate(((0, 1), (2, 3), (3, 1))):     # overhead freeway sign bridge, steel monotube
+    G = Geo(); X_ = 15.0
+    for sg in (1, -1): G.cyl((sg*X_, 0, -.6), (sg*X_, 0, 7.6), .30, .26, steel, 10); G.cyl((sg*X_, 0, 7.6), (sg*(X_-1.1), 0, 8.5), .26, .24, steel, 10)
+    G.cyl((-X_+1.1, 0, 8.5), (X_-1.1, 0, 8.5), .24, .24, steel, 10)
+    for x, u in ((-5.9, FW[a]), (5.9, FW[b])): G.box((x, -.36, 8.45), (4.85, .04, 1.83), steel); G.panel(x-4.8, x+4.8, 6.65, 10.25, -.41, signs, u); G.box((x, -1.25, 6.55), (4.5, .06, .05), steel); [G.box((x+q, -1.25, 6.68), (.45, .14, .07), dark) for q in (-2.6, 2.6)]; [G.cyl((x+q, -.3, 6.7), (x+q, -1.25, 6.55), .03, .03, steel, 4) for q in (-4, 0, 4)]
+    G.done(f'freeway{k}')
 # ---- street lamp (arm towards the road = -Y)
 G = Geo(); G.cyl((0, 0, -.3), (0, 0, .9), .13, .11, dark, 8); G.cyl((0, 0, .9), (0, 0, 7.6), .085, .055, dark, 8); arc = [(0, -1.9*math.sin(a), 7.6+.75*(1-math.cos(a))*0+.8*math.sin(a)) for a in np.linspace(0, math.pi/2, 6)]
 for a, b in zip(arc, arc[1:]): G.cyl(a, b, .05, .045, dark, 6)
 G.box((0, -2.25, 8.38), (.16, .42, .055), dark, 0, .8); G.box((0, -2.25, 8.315), (.125, .34, .012), lamp); G.cyl((0, 0, 3.0), (0, 0, 3.12), .12, .12, dark, 8); G.done('streetlamp')
+# ---- traffic light on a mast arm over the road (arm towards -Y)
+glight = mat('WindowGreen', (.02,.4,.15), emit=(.10,1.5,.55), estr=5.); yel = mat('PropYellow', (.50,.29,.02), rough=.5); alu = mat('PropAlu', (.36,.37,.37), .6, .45)
+G = Geo(); G.cyl((0, 0, -.3), (0, 0, 9.2), .13, .09, alu, 8); G.cyl((0, 0, 6.3), (0, -8.6, 6.9), .10, .055, alu, 8); G.cyl((0, 0, 9.2), (0, -2.6, 9.7), .05, .04, alu, 6); G.box((0, -2.9, 9.68), (.14, .40, .05), alu); G.box((0, -2.9, 9.62), (.10, .30, .012), lamp); G.box((0, 0, .5), (.24, .24, .5), alu)
+def signal(x, y, z):
+    G.box((x, y, z), (.20, .16, .52), yel)
+    for k, m in ((1, dark), (0, dark), (-1, glight)): G.cyl((x-.21, y, z+k*.33), (x-.23, y, z+k*.33), .125, .125, m, 10, True); G.cyl((x-.2, y, z+k*.33), (x-.42, y, z+k*.33+.0), .15, .15, yel, 8)
+signal(0, -8.4, 6.75); signal(0, -5.0, 6.5); signal(-.05, -.28, 3.4); G.V += []; n0 = len(G.V)
+G.add([(-.05, -4.4, 5.95), (-.05, -1.6, 5.95), (-.05, -1.6, 6.52), (-.05, -4.4, 6.52)][::-1], [(0, 1, 2, 3)], signs, [(16/32-.001, 0.124), (8/32+.001, .124), (8/32+.001, .001), (16/32-.001, .001)][::1]); G.done('traffic')
+# ---- timber power pole with cross-arms and transformer (arms along X)
+pw = mat('PoleWood', (.13,.085,.055), rough=.95); ins = mat('Insulator', (.35,.36,.33), rough=.3); G = Geo(); G.cyl((0, 0, -.8), (0, 0, 11.4), .17, .12, pw, 7); [G.box((0, 0, z), (w, .05, .06), pw) for z, w in ((10.0, 1.35), (8.9, 1.0))]; [G.cyl((x, 0, 10.05), (x, 0, 10.25), .05, .04, ins, 5, True) for x in (-1.15, -.5, .5, 1.15)]; [G.cyl((s_*.9, 0, 10.0), (0, 0, 9.3), .02, .02, steel, 4) for s_ in (-1, 1)]; G.cyl((.38, 0, 7.4), (.38, 0, 8.4), .24, .24, alu, 9, True); G.done('powerpole')
+# ---- lifeguard tower (ramp towards +Y, windows to the sea = -Y)
+lg = mat('LifeBlue', (.20,.42,.55), rough=.7); G = Geo(); [G.cyl((x, y, -1), (x, y, 1.9), .07, .07, white, 5) for x in (-1.5, 1.5) for y in (-1.5, 1.5)]; G.box((0, 0, 1.95), (2.2, 2.1, .06), white); G.box((0, .2, 3.05), (1.35, 1.35, 1.05), lg); G.box((0, -1.17, 3.35), (1.15, .02, .5), dark); [G.box((q*1.37, .2, 3.35), (.02, .9, .45), dark) for q in (-1, 1)]; G.box((0, .1, 4.18), (1.9, 1.95, .07), white); [G.box((q*2.15, 0, 2.55), (.03, 2.1, .04), white) for q in (-1, 1)]; G.box((0, -2.08, 2.55), (2.15, .03, .04), white); [G.box((x, y, 2.3), (.03, .03, .3), white) for x in (-2.15, 2.15) for y in (-2.05, -1, 0, 1, 2.05)]
+G.add([(.8, 2.1, 1.95), (1.9, 2.1, 1.95), (1.9, 7, .1), (.8, 7, .1)][::-1], [(0, 1, 2, 3)], white); G.cyl((1.7, 1.2, 4.2), (1.7, 1.2, 5.9), .025, .025, white, 4); G.add([(1.7, 1.2, 5.9), (2.6, 1.2, 5.8), (2.6, 1.2, 5.3), (1.7, 1.2, 5.35)], [(0, 1, 2, 3), (3, 2, 1, 0)], red); G.done('lifeguard')
+# ---- beach umbrella with towel
+for k, (c1, c2) in enumerate(((red, white), (yel, lg))):
+    G = Geo(); G.cyl((0, 0, -.2), (0, 0, 2.1), .025, .02, white, 4); n = 10; [G.add([(0, 0, 2.35), (1.25*math.cos(a), 1.25*math.sin(a), 1.9), (1.25*math.cos(b), 1.25*math.sin(b), 1.9)], [(0, 1, 2), (2, 1, 0)], (c1, c2)[i % 2]) for i in range(n) for a, b in [(i/n*2*math.pi, (i+1)/n*2*math.pi)]]; G.box((1.2, .2, .04), (.45, .95, .03), c1); G.done(f'umbrella{k}')
+# ---- parked cars, about 330 triangles each: cross-sections lofted along the length (front = -Y)
+cglass = mat('CarGlass', (.015,.02,.026), .3, .06); chrome = mat('PropChrome', (.62,.63,.65), 1., .2); tail = mat('CarTail', (.30,.012,.01), rough=.3); headl = mat('CarHead', (.70,.70,.66), rough=.15)
+def car(name, col, L=4.6, W=1.82, H=1.42, hood=.30, trunk=.20, belt=.88, truck=False, conv=False, fins=False):
+    G = Geo(); P_ = mat('CarPaint_'+name, col, .35, .28); h = L/2; w = W/2; low = .24
+    disc = lambda x, y, z, r_, m, n, q: G.add([(x, y+q*r_*math.cos(t), z+r_*math.sin(t)) for t in np.linspace(0, 2*math.pi, n, endpoint=False)], [tuple(range(n))], m)
+    st = [(-h, .52, .78), (-h+.10, .30, .92), (-h+.55, low, .98), (-h+L*hood, low, 1.), (0, low, 1.), (h-L*trunk, low, 1.), (h-.35, low, .98), (h-.06, .32, .93), (h, .50, .84)]; top = [.66, .74, .80, belt, belt, belt, belt-.02+(.12 if fins else 0), belt-.05+(.16 if fins else 0), belt-.10+(.1 if fins else 0)]
+    ring = lambda y, z0, k, z1: [(-w*k*.88, y, z0), (-w*k, y, z0+.22), (-w*k, y, z1-.12), (-w*k*.93, y, z1), (w*k*.93, y, z1), (w*k, y, z1-.12), (w*k, y, z0+.22), (w*k*.88, y, z0)]
+    V = [p for (y, z0, k), z1 in zip(st, top) for p in ring(y, z0, k, z1)]; G.add(V, [(i*8+j, (i+1)*8+j, (i+1)*8+j+1, i*8+j+1) for i in range(len(st)-1) for j in range(7)], P_, None, False); G.add(V[:8], [(0,1,2,3,4,5,6,7)], P_); G.add(V[-8:], [(7,6,5,4,3,2,1,0)], P_)
+    a, b = -h+L*hood, h-L*trunk; rf, rb = a+.75, (b-.62 if not truck else a+2.0); b = b if not truck else rb+.18
+    if conv: G.add([(-w*.84, a, belt), (w*.84, a, belt), (w*.74, a+.5, belt+.42), (-w*.74, a+.5, belt+.42)], [(0,1,2,3), (3,2,1,0)], cglass); G.box((0, (a+b)/2+.25, belt+.01), (w*.80, (b-a)/2-.35, .015), dark); [G.box((q*w*.4, a+1.35+e, belt+.12), (w*.28, .10, .22), mat('CarSeat', (.36,.12,.05), rough=.8)) for q in (-1, 1) for e in (0, .85)]
+    else:
+        A = [(-w*.90, a, belt), (w*.90, a, belt), (w*.90, b, belt), (-w*.90, b, belt)]; B = [(-w*.70, rf, H), (w*.70, rf, H), (w*.70, rb, H), (-w*.70, rb, H)]; G.add(A+B, [(0,1,5,4), (1,2,6,5), (2,3,7,6), (3,0,4,7)], cglass); G.add([(x, y, z+.012) for x, y, z in B], [(0,1,2,3)], P_)
+        for k in range(4): G.cyl(A[k], B[k], .045, .04, P_, 4)
+        [G.cyl((q*w*.90, (a+b)/2, belt), (q*w*.70, (rf+rb)/2, H), .04, .035, P_, 4) for q in (-1, 1)]
+    if truck: G.box((0, (b+h)/2-.05, belt+.005), (w*.78, (h-b)/2-.15, .01), dark)
+    for q in (-1, 1):
+        for y in (-h+L*.19, h-L*.21): G.cyl((q*(w-.20), y, .33), (q*(w+.005), y, .33), .335, .335, rubber, 8, True); disc(q*(w+.012), y, .33, .20, chrome, 7, q); disc(q*(w-.004), y, .36, .40, dark, 9, q)
+        G.box((q*w*.66, -h+.02, .64), (.17, .05, .08), headl); G.box((q*w*.68, h-.03, .72), (.16, .05, .07), tail)
+    G.box((0, -h-.02, .42), (w*.86, .06, .07), chrome if fins or conv else dark); G.box((0, h+.02, .44), (w*.86, .06, .07), chrome if fins or conv else dark); G.done(name)
+car('car_sedan', (.55,.55,.53)); car('car_dark', (.02,.022,.03), 4.75, 1.88, 1.66, .24, .06, .98); car('car_classic', (.10,.38,.36), 5.3, 1.98, 1.38, .32, .27, .86, fins=True); car('car_conv', (.50,.03,.02), 4.7, 1.82, 1.3, .36, .24, .84, conv=True); car('car_pickup', (.52,.30,.07), 5.3, 1.95, 1.72, .24, .34, 1.0, truck=True)
 # ---- start gantry, spans the road along X; front (-Y) faces oncoming cars
 G = Geo(); X_ = 14.6
 for sg in (1, -1):
     for a, b in ((-.45,-.45), (.45,-.45), (.45,.45), (-.45,.45)): G.cyl((sg*X_+a, b, -.5), (sg*X_+a, b, 9.0), .07, .07, steel, 6)
     for k in range(8):
         z = .3+k*1.05; s_ = 1 if k % 2 else -1
-        for a, b in (((-.45*s_, -.45), (.45*s_, -.45)), ((-.45*s_, .45), (.45*s_, .45)), ((-.45, -.45*s_), (-.45, .45*s_)), ((.45, -.45*s_), (.45, .45*s_))): G.cyl((sg*X_+a[0], a[1], z), (sg*X_+b[0], b[1], z+1.05), .035, .035, steel, 4)
-    G.box((sg*X_, 0, .35), (.75, .75, .38), white); G.panel(sg*X_-.6, sg*X_+.6, 1.2, 6.0, -.53, signs, (8.2,1.6,8.6,1.9), dark)
+        for a, b in (((-.45*s_, -.45), (.45*s_, -.45)), ((-.45*s_, .45), (.45*s_, .45)), ((-.45, -.45*s_), (-.45, .45*s_)), ((.45, -.45*s_), (.45, .45*s_))): G.cyl((sg*X_+a[0], a[1], z), (sg*X_+b[0], b[1], z+1.05), .035, .035, steel, 3)
+    G.box((sg*X_, 0, .35), (.75, .75, .38), white); G.panel(sg*X_-.6, sg*X_+.6, 1.2, 6.0, -.53, signs, (8.2,.1,8.6,.3), dark)
 for y_ in (-.45, .45):
     for z in (6.35, 9.0): G.cyl((-X_-.45, y_, z), (X_+.45, y_, z), .07, .07, steel, 6)
-for k in range(28): x = -X_+k*1.043; s_ = 1 if k % 2 else -1; G.cyl((x, .45, 7.67-1.3*s_), (x+1.043, .45, 7.67+1.3*s_), .035, .035, steel, 4); G.cyl((x, -.45, 9.0), (x+1.043, .45, 9.0), .03, .03, steel, 4); G.cyl((x, -.45, 6.35), (x+1.043, .45, 6.35), .03, .03, steel, 4)
-G.panel(-11.5, 11.5, 6.75, 9.95, -.56, signs, (0,5.6,16,8), dark); G.panel(-11.5, 11.5, 6.0, 6.75, -.56, signs, (0,4,16,5.5), dark); G.add([(11.5, .56, 6.75), (-11.5, .56, 6.75), (-11.5, .56, 9.95), (11.5, .56, 9.95)], [(0,1,2,3)], signs, [(0, .35), (1, .35), (1, .5), (0, .5)]); G.add([(11.5, .53, 6.75), (-11.5, .53, 6.75), (-11.5, .53, 9.95), (11.5, .53, 9.95)], [(3,2,1,0)], dark)
+for k in range(28): x = -X_+k*1.043; s_ = 1 if k % 2 else -1; G.cyl((x, .45, 7.67-1.3*s_), (x+1.043, .45, 7.67+1.3*s_), .035, .035, steel, 3); G.cyl((x, -.45, 9.0), (x+1.043, .45, 9.0), .03, .03, steel, 3)
+G.panel(-11.5, 11.5, 6.75, 9.95, -.56, signs, (0,5.6,16,8), dark); G.panel(-11.5, 11.5, 6.0, 6.75, -.56, signs, (0,4,16,5.5), dark); G.add([(11.5, .56, 6.75), (-11.5, .56, 6.75), (-11.5, .56, 9.95), (11.5, .56, 9.95)], [(0,1,2,3)], signs, [(0, .35), (.5, .35), (.5, .5), (0, .5)]); G.add([(11.5, .53, 6.75), (-11.5, .53, 6.75), (-11.5, .53, 9.95), (11.5, .53, 9.95)], [(3,2,1,0)], dark)
 for k in range(5):
     x = (k-2)*1.15; G.box((x, -.75, 5.62), (.42, .10, .46), dark)
     for zz in (5.42, 5.84): G.cyl((x, -.84, zz), (x, -.90, zz), .155, .155, rlamp, 10, True); G.cyl((x, -.85, zz), (x, -1.0, zz+.0), .185, .185, dark, 10)
@@ -86,15 +132,15 @@ G.done('gantry')
 # ---- tyre stack 2.1 m wide
 G = Geo()
 for a in range(3):
-    for k in range(5 if a != 1 else 5):
-        n = 8; prof = [(.31, .0), (.355, .11), (.31, .225), (.17, .205)]; m = [rubber, white, red][0 if k < 4 else 1+(a % 2)]; j = r.normal(0, .012, 2); V = [((a-1)*.70+j[0]+q*math.cos(t), j[1]+q*math.sin(t), k*.225+z) for t in np.linspace(0, 2*np.pi, n, endpoint=False) for q, z in prof[:3+(k == 4)]]; np_ = 3+(k == 4); G.add(V, [(i*np_+p, ((i+1) % n)*np_+p, ((i+1) % n)*np_+p+1, i*np_+p+1) for i in range(n) for p in range(np_-1)], m, None, True)
+    for k in range(3):
+        n = 6; prof = [(.31, .0), (.355, .11), (.31, .225), (.17, .205)]; m = [rubber, white, red][0 if k < 2 else 1+(a % 2)]; j = r.normal(0, .012, 2); V = [((a-1)*.70+j[0]+q*math.cos(t), j[1]+q*math.sin(t), k*.35+z*1.55) for t in np.linspace(0, 2*np.pi, n, endpoint=False) for q, z in prof[:3+(k == 2)]]; np_ = 3+(k == 2); G.add(V, [(i*np_+p, ((i+1) % n)*np_+p, ((i+1) % n)*np_+p+1, i*np_+p+1) for i in range(n) for p in range(np_-1)], m, None, True)
 G.done('tyres')
 # ---- flag pole
 for k, m in enumerate((mat('ClothRed', (.50,.03,.03), rough=.9), mat('ClothBlue', (.03,.09,.26), rough=.9))):
     G = Geo(); G.cyl((0, 0, -.3), (0, 0, 8.2), .05, .035, white, 6); nx, nz = 9, 4; V = [(.05+1.05*i/nx, .13*math.sin(i*1.05+k)*i/nx*1.3, 8.0-2.9*j/nz-.12*(i/nx)**2) for i in range(nx+1) for j in range(nz+1)]; F = [(i*(nz+1)+j, i*(nz+1)+j+1, (i+1)*(nz+1)+j+1, (i+1)*(nz+1)+j) for i in range(nx) for j in range(nz)]; G.add(V, F, m, None, True); G.add([(v[0], v[1]+.004, v[2]) for v in V], [f[::-1] for f in F], m, None, True); G.done(f'flag{k}', 1.)
 # ---- spectators: a 4.4 m row of eight
 CL = [mat(f'Cloth{i}', c, rough=.9) for i, c in enumerate(((.55,.52,.47), (.42,.04,.03), (.03,.08,.22), (.55,.33,.04), (.03,.032,.04), (.05,.20,.16)))]; skin = [mat('Skin0', (.48,.27,.17), rough=.7), mat('Skin1', (.20,.10,.06), rough=.7)]; hair = mat('Hair', (.035,.022,.014), rough=.9)
-for k in range(3):
+for k in range(2):
     G = Geo()
     for i in range(8):
         x = (i-3.5)*.56+r.normal(0, .05); y = r.normal(0, .06); h = r.uniform(.90, 1.06); sk = skin[int(r.random() < .3)]; to = CL[r.integers(6)]; le = CL[r.choice([2, 4, 4, 0])]; up_ = r.random() < .35
@@ -129,7 +175,7 @@ def sailer(name, L, hm, ms, sails=False):
         tri((0, my+.08, bz+.12), (0, L*.33, bz+.2), (0, my+.08, dz+H_*.98), L*.07); tri((0, -L*.53, D*1.35), (0, my+L*.06, bz-.3), (0, my-.1, dz+H_*.90), L*.07)
     else: G.cyl((0, my+.1, bz+.16), (0, L*.32, bz+.24), .17, .10, cover, 6, True)
     G.done(name, 1.)
-sailer('sailboat0', 9.5, hw, hn); sailer('sailboat1', 8.2, hn, hw); sailer('sailboat2', 10.5, hw, hr); sailer('yacht', 13., hw, hn, True)
+sailer('sailboat0', 9.5, hw, hn); sailer('sailboat1', 8.2, hn, hw); sailer('yacht', 13., hw, hn, True)
 G = Geo(); hull(G, 5.6, 1.9, .75, mat('HullBlue', (.03,.16,.30), rough=.4), hw, teak, .8); G.box((0, .5, 1.15), (.45, .5, .55), hw, 0, .9); G.box((0, .5, 1.42), (.46, .46, .14), dark, 0, .97); G.box((0, .5, 1.74), (.55, .62, .04), hr); [G.box((0, y, .62), (.75, .13, .03), teak) for y in (-.9, 1.6)]; G.done('fishingboat', 1.)
 
 # ================================================================== placement
@@ -140,48 +186,58 @@ put('gantry', *P[2, :2], P[2, 2], face(-T[2]))
 for sg in (1, -1):                                        # chevrons, tyre walls and hoardings on the outside of the corners
     for a, b in runs((sg*K > 1/190) & ~TUN & ~BRI):
         R = 1/np.abs(K[a:b]).max(); tight = R < 110; step = 5 if tight else 9
-        for i in range(a, b, step): p = P[i]-LN[i]*sg*14.6; d_ = -T[i]*.80+LN[i]*sg*.42; put('chevron_l' if sg > 0 else 'chevron_r', p[0], p[1], min(P[i, 2]-bank[i]*sg*9-.3, max(gz(*p[:2]), P[i, 2]-1.5)) if False else gz(*p[:2]), face(d_))
+        for i in range(a, b, step): p = P[i]-LN[i]*sg*14.6; d_ = -T[i]*.80+LN[i]*sg*.42; put('chevron_l' if sg > 0 else 'chevron_r', p[0], p[1], gz(*p[:2]), face(d_))
         if tight:
             for i in range(a+4, b-6): p = rows_(i, -sg*13.35); put('tyres', p[0], p[1], p[2]-.12, math.atan2(T[i, 1], T[i, 0]), 1.)
-for i0, sd_ in ((690, -1), (2036, -1)):                   # 100 / 50 boards before the braking corners
+for i0, sd_ in ((690, -1), (2040, -1)):                   # 100 / 50 boards before the braking corners
     for k, m in (('board100', 50), ('board50', 25)):
         for sg in (1, -1): p = at(i0-m, sg*13.9, 0); put(k, p[0], p[1], gz(*p[:2]), face(-T[i0-m]))
 def fence(a, b, l, step=4, seq=None, off=0):
     for n, i in enumerate(range(a, b, step)): k = ((n//3 if seq is None else n)+off) % 6; p = at(i, l, 0); put(f'banner{k}', p[0], p[1], p[2]-.22, face(-LN[i % N]*np.sign(l)))
-fence(62, 182, 13.7); fence(N-22, N+60, 13.7, 4, 1); fence(706, 768, -15.6, 3, 1, 2); fence(1640, 1700, 13.9, 4, 1, 1); fence(2046, 2106, -15.6, 3, 1); fence(880, 985, -15.6, 4, None, 3); fence(1905, 1960, -14., 4, None, 1)
-for k, i, l in ((0, 215, 24), (2, 632, 21), (1, 835, 21.5), (0, 1012, -21.5), (1, 1222, 20.5), (2, 1575, -21.5), (0, 1735, 21.5), (1, 1990, 21.5)): 
-    p = P[i % N]+LN[i % N]*l
-    k = k if k != 2 or i == 632 else 1; put(f'hoarding{k}', p[0], p[1], gz(*p[:2]), face(-T[i]*.93-LN[i]*np.sign(l)*.36))
-for i in list(range(10, br[0]-4, 17))+list(range(br[1]+6, 690, 17))+list(range(N-86, N, 17)):   # street lamps on the sea side, arm over the road
-    p = at(i, -14.9, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i]))
-for k in range(12): i = N-24+k*7; p = at(i, 15.4, 0); put(f'flag{k % 2}', p[0], p[1], gz(*p[:2]), r.normal(0, .12)+.25)
-s_, t_, u_, g0 = [np.array(q) for q in INFO['stand']]     # spectators in the stand, along the paddock and at the hairpin
-for k in range(9):
-    for c in range(9):
-        if r.random() < .5: q = s_+u_*(-5+k*1.05-.05)+t_*(-20.5+c*5.1+r.uniform(-.3, .3)); put(f'crowd{r.integers(3)}', q[0], q[1], g0+.5+k*.52, face(-u_), 1.)
-for i in list(range(62, 84, 4))+list(range(14, 24, 4)): p = at(i, 15.7+r.uniform(0, 1.2), 0); put(f'crowd{r.integers(3)}', p[0], p[1], gz(*p[:2]), face(-LN[i]))
-for i in range(712, 762, 7): p = P[i]-LN[i]*(18.5+r.uniform(0, 2)); put(f'crowd{r.integers(3)}', p[0], p[1], gz(*p[:2]), face(LN[i]))
+fence(N-22, N+60, -14.6, 4, 1); fence(706, 768, -15.6, 3, 1, 2); fence(1640, 1700, 13.9, 4, 1, 1); fence(2046, 2106, -15.6, 3, 1); fence(880, 985, -15.6, 4, None, 3)
+def side(k, i, l, turn=.36): p = P[i % N]+LN[i % N]*l; put(k, p[0], p[1], gz(*p[:2]), face(-T[i % N]*.93-LN[i % N]*np.sign(l)*turn))
+for k, i, l in ((3, 185, -25), (1, 345, -26), (2, 640, 21), (0, 775, 23), (3, 1002, -23), (1, 1150, 24), (0, 1262, -24), (2, 1570, 25), (0, 1700, -25), (1, 1905, 26), (3, 2012, -24), (2, 2110, -26)): side(f'billboard{k}', i, l)
+for k, i in ((1, 372), (0, 1592), (2, 1880), (1, 1200)): put(f'freeway{k}', *P[i, :2], P[i, 2]-.05, face(-T[i]))
+for q in landmarks.CROSS:                                 # signals at the far side of each cross street, both directions of view
+    p = at(q+5, 15.0, 0); put('traffic', p[0], p[1], p[2]-.1, face(-LN[q % N]))
+CARS = ['car_sedan', 'car_dark', 'car_classic', 'car_conv', 'car_pickup']; WGT = [.34, .27, .15, .11, .13]
+i = N-84.
+while i < N+366:                                          # parked nose to tail along the boulevard
+    if all(abs(i-q) > 6.5 and abs(i-N-q) > 6.5 for q in landmarks.CROSS) and not 8 < i-N < 20 and r.random() < .62: f_ = i-int(i); p = at(int(i), 14.55, -.11); put(r.choice(CARS, p=WGT), p[0]+T[int(i) % N, 0]*f_*DS, p[1]+T[int(i) % N, 1]*f_*DS, p[2], face(T[int(i) % N])+r.normal(0, .015))
+    i += r.uniform(3.0, 3.7)
+for a, l, n, st, tn in ((108, -34, 9, 1.6, 1), (237, -42.5, 11, 1.6, 1), (1980, -33, 0, 1.6, 1)):      # lots of the diner and the motel
+    for k in range(n):
+        if r.random() < .75: ii = a+k*st+(10 if a == 108 and k > 4 else 0); p = at(int(ii), l+10.5 if a == 108 else l+12.5, 0); put(r.choice(CARS, p=WGT), p[0]+T[int(ii), 0]*(ii % 1)*DS, p[1], P[int(ii), 2]-.18, face(LN[int(ii)])+r.normal(0, .03)+math.pi*(r.random() < .5))
+for i in list(range(N-86, N+376, 16)): p = at(i, -14.5, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i % N]))     # street lamps on the sea side, arm over the road
+for i in list(range(br[1]+6, 690, 17))+list(range(1888, 2050, 17)): p = at(i, -14.9, 0); put('streetlamp', p[0], p[1], gz(*p[:2]), face(LN[i]))
+for k in range(12): i = N-24+k*7; p = at(i, -15.6, 0); put(f'flag{k % 2}', p[0], p[1], gz(*p[:2]), r.normal(0, .12)+.25)
+for i in list(np.arange(N+9.5, N+19, 2.4))+list(range(N+24, N+60, 9))+[N-20, N-8, N+4]: p = at(int(i), 16.4+r.uniform(0, .5), 0); put(f'crowd{r.integers(2)}', p[0], p[1], p[2]+.03, face(-LN[int(i) % N]))
+for i in range(712, 762, 7): p = P[i]-LN[i]*(18.5+r.uniform(0, 2)); put(f'crowd{r.integers(2)}', p[0], p[1], gz(*p[:2]), face(LN[i]))
+for x, y, z, a in INFO['poles']: put('powerpole', x, y, z-.05, a+math.pi/2)
+for k, i in enumerate(range(N-70, N+350, 52)):            # beach: lifeguard towers and umbrellas on the outer sand
+    y = float(np.interp(0, *(lambda q: (q[1][::1], q[0]))((np.linspace(-640, -380, 200), inland(np.full(200, P[i % N, 0]), np.linspace(-640, -380, 200)))))); x = P[i % N, 0]; put('lifeguard', x, y+24, gz(x, y+24), face((0, -1)))
+    for _ in range(11): x_, y_ = x+r.normal(25, 24), y+r.uniform(9, 34); put(f'umbrella{r.integers(2)}', x_, y_, gz(x_, y_), r.uniform(0, 6.28), r.uniform(.9, 1.1))
 for (x, y0_) in INFO['piers']:                            # moored boats
-    for n, y in enumerate(np.arange(y0_-9, y0_-47, -4.4)):
+    for n, y in enumerate(np.arange(y0_-9, y0_-47, -5.2)):
         for sg in (1, -1):
-            if r.random() < .12: continue
-            k = r.choice(['sailboat0', 'sailboat1', 'sailboat2', 'fishingboat'], p=[.32, .26, .2, .22]); L = {'sailboat0': 9.5, 'sailboat1': 8.2, 'sailboat2': 10.5, 'fishingboat': 5.6}[k]; bx = x+sg*(1.6+L*.55)
+            if r.random() < .22: continue
+            k = r.choice(['sailboat0', 'sailboat1', 'fishingboat'], p=[.45, .33, .22]); L = {'sailboat0': 9.5, 'sailboat1': 8.2, 'sailboat2': 10.5, 'fishingboat': 5.6}[k]; bx = x+sg*(1.6+L*.55)
             if inland(np.array([bx+sg*L/2]), np.array([y]))[0] < -4: put(k, bx, y+r.normal(0, .15), 0, face((-sg, r.normal(0, .03))), 1., 1.)
-for x, y, yaw, sc in ((-900, -640, 1.2, 1.), (-1180, -780, 2.2, 1.1), (-620, -820, 1.5, 1.15), (-300, -560, 1.7, 1.), (40, -690, 1.3, 1.1), (330, -470, 1.6, .95), (640, -620, 1.1, 1.05), (240, -205, 2.4, .8), (1010, -230, .3, 1.), (1090, 120, -.4, 1.1), (-1400, -560, 2.0, 1.2), (470, -930, 1.9, 1.2)): put('yacht', x, y, 0, yaw, sc, 1.)
+for x, y, yaw, sc in ((-900, -700, 1.2, 1.), (-620, -820, 1.5, 1.15), (-300, -680, 1.7, 1.), (330, -470, 1.6, .95), (640, -620, 1.1, 1.05), (240, -205, 2.4, .8), (1010, -230, .3, 1.), (1090, 120, -.4, 1.1), (470, -930, 1.9, 1.2)): put('yacht', x, y, 0, yaw, sc, 1.)
 nr = 0; slope = np.hypot(*np.gradient(fields()[0], CELL)); T0 = tree                                      # rocks: scree at the foot of cuts, shoreline boulders, scattered on slopes
 kt = cKDTree(KO[:, :2])
 def rock(x, y, sc, k=None, sink=.12):
     z = gz(x, y); d, i = kt.query([x, y])
     if not np.isfinite(z) or d < KO[i, 2]+1 or tree.query([x, y])[0] < 14.8+sc*1.8: return 0
-    put(f'rock{r.integers(4) if k is None else k}', x, y, z-sink*sc, r.uniform(0, 6.28), sc); return 1
+    put(f'rock{r.integers(3) if k is None else k}', x, y, z-sink*sc, r.uniform(0, 6.28), sc); return 1
 for _ in range(9000):
     i = r.integers(0, N); l = r.choice([-1, 1])*(15.6+r.exponential(7)); x, y = P[i, :2]+LN[i, :2]*l; z = float(smp(fields()[0], [x], [y])[0]); sl = float(smp(slope, [x], [y])[0])
-    if BRI[i] or TUN[i] or z < .5 or nr >= 560 or sl > 1.15 or r.random() > np.clip((sl-.32)*2.2, .02, 1): continue
+    if BRI[i] or TUN[i] or z < .5 or nr >= 330 or sl > 1.15 or r.random() > np.clip((sl-.32)*2.2, .02, 1): continue
     nr += rock(x, y, r.uniform(.25, .75) if abs(l) < 19 else r.uniform(.4, 1.9))
 ns = 0
 for _ in range(9000):
-    x, y = r.uniform(-1180, 940), r.uniform(-460, 60); d_ = inland(np.array([x]), np.array([y]))[0]
-    if ns >= 420 or not -9 < d_ < 5 or 215 < x < 370 and y > -165: continue
+    x, y = r.uniform(390, 940), r.uniform(-460, 60); d_ = inland(np.array([x]), np.array([y]))[0]
+    if ns >= 170 or not -9 < d_ < 5 or x < 390: continue
     ns += rock(x, y, r.uniform(.8, 3.6), None, .35)
 print('rocks', nr, ns)
 pal_write()

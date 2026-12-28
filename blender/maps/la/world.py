@@ -1,4 +1,4 @@
-"""Costa Serena: static world. Terrain, road, bridge, tunnel, barriers, landmarks and scatter data (layout.py has the centre line and height field).
+"""Los Angeles: static world. Terrain, road, bridge, tunnel, barriers, landmarks and scatter data (layout.py has the centre line and height field).
 track.json / scatter are written in three.js axes (x, z, -y)."""
 from layout import *
 import json
@@ -9,7 +9,7 @@ rng = np.random.default_rng(7)
 print('length', N*DS, 'min radius', 1/np.abs(K).max(), 'z', P[:, 2].min(), P[:, 2].max(), 'tunnel', tu, 'bridge', br)
 H, FH = fields(); AO = np.clip(1-(gaussian_filter(H, 5)-H)*.045, .35, 1.); FAO = np.clip(1-(gaussian_filter(FH, 2)-FH)*.012, .4, 1)
 
-reset()
+reset(); import landmarks
 M = {k: mat(k, c) for k, c in dict(Terrain=(.2,.17,.11), Road=(.05,.05,.05), Concrete=(.4,.38,.34), Steel=(.5,.5,.5), Curb=(.7,.7,.7), TunnelWall=(.4,.38,.34), Lamp=(1,.8,.5), White=(.78,.77,.74), Red=(.52,.03,.022), Dark=(.02,.02,.022)).items()}
 ALL = []
 def grid_obj(name, V, F, m, col=None, uv=None, smooth=True, nrm=None):
@@ -49,9 +49,10 @@ inT, outT = core & TUN[ii], core & ~TUN[ii]; hole = inT[F].any(1) & outT[F].any(
 keep = (zs[F].max(1) > -7) & ~hole; vn = np.zeros((len(pts), 3)); [np.add.at(vn, F[:, k], fn) for k in range(3)]; vn /= np.linalg.norm(vn, axis=1, keepdims=True)
 near = di < 700; tsv = sunvis(pts[:, 0], pts[:, 1], zs); near_box = (pts[:, 0] > x0) & (pts[:, 0] < x1) & (pts[:, 1] > y0) & (pts[:, 1] < y1)
 tao = np.where(near_box, smp(AO, *pts.T), map_coordinates(FAO, [(pts[:, 0]-fx[0])/FC, (pts[:, 1]-fx[0])/FC], order=1, mode='nearest')); tcol = np.stack([tsv, tao, np.where(TUN[ii] & (di < 34), 0, np.clip(1-(di-13)/9, 0, 1))], -1)
-cen = pts[F].mean(1); far_ = tree.query(cen)[0] > 520; tag = np.where(far_, 1000+np.floor((cen[:, 0]+5400)/3600)*10+np.floor((cen[:, 1]+5400)/3600), np.floor((cen[:, 0]+1800)/380)*20+np.floor((cen[:, 1]+1300)/380)).astype(int)
+cen = pts[F].mean(1); cz = zs[F].mean(1); wd_ = inland(*cen.T); beach = (beachy(*cen.T) > .5) & (cz < 5.2) & (np.abs(wd_) < 260) & (cen[:, 0] > -2600); far_ = tree.query(cen)[0] > 520; tag = np.where(far_, 1000+np.floor((cen[:, 0]+5400)/3600)*10+np.floor((cen[:, 1]+5400)/3600), np.floor((cen[:, 0]+1800)/380)*20+np.floor((cen[:, 1]+1300)/380)).astype(int); tag = np.where(beach, 5000+np.floor((cen[:, 0]+2700)/700).astype(int), tag)
+sandm = landmarks.tmat('Sand', 'sand', rough=.95, nrm='sand_n')
 for t_ in np.unique(tag[keep]):
-    f = F[keep & (tag == t_)]; u, inv = np.unique(f, return_inverse=True); o = grid_obj(f"{'F' if t_ >= 1000 else 'T'}_{t_}", np.c_[pts, zs][u], inv.reshape(-1, 3), M['Terrain'], tcol[u]); o.data.normals_split_custom_set_from_vertices(vn[u].tolist())
+    f = F[keep & (tag == t_)]; u, inv = np.unique(f, return_inverse=True); o = grid_obj(f"{'F' if 1000 <= t_ < 5000 else 'T'}_{t_}", np.c_[pts, zs][u], inv.reshape(-1, 3), M['Terrain'] if t_ < 5000 else sandm, tcol[u] if t_ < 5000 else np.c_[tcol[u, :2], np.ones(len(u))], pts[u]/8 if t_ >= 5000 else None); o.data.normals_split_custom_set_from_vertices(vn[u].tolist())
 print('terrain tris', keep.sum(), 'near', (keep & ~far_).sum())
 # ------------------------------------------------------------------ track-following geometry
 RSV = sunvis(P[:, 0], P[:, 1], P[:, 2]+.6); RSV[TUN] = 0
@@ -78,23 +79,25 @@ for a in range(0, N, 110):
             V.append(at(i, l, z)); U.append((l, i*DS)); C.append((RSV[i % N], SKY[i % N], abs(float(K[i % N]))*40))
             if r and k < n-1: j = r*n+k; F.append((j-n, j-n+1, j+1, j)[::-1])
     grid_obj('Road', V, F, M['Road'], np.array(C), U)
-beam = [(-.02,.38),(.06,.40),(.07,.47),(.0,.52),(.0,.57),(.07,.62),(.06,.69),(-.02,.71)]        # W-beam
-jersey = [(-.30,-.25),(-.30,.08),(-.12,.33),(-.075,.86),(.075,.86),(.12,.33),(.30,.08),(.30,-.25)]
+beam = [(-.02,.38),(.07,.45),(.0,.545),(.07,.64),(-.02,.71)]        # W-beam
+jersey = [(-.30,-.25),(-.30,.08),(-.12,.33),(-.075,.86),(.075,.86),(.26,.0)]
 posts = []
+cut = lambda R: [(max(a, q), min(b, q+440)) for a, b in R for q in range(a//440*440, b, 440) if min(b, q+440)-max(a, q) > 1]      # pieces that can be culled
 for sgn in (1, -1):
     lat = np.array([hsample(P[:, 0]+LN[:, 0]*sgn*21, P[:, 1]+LN[:, 1]*sgn*21)]).ravel()-P[:, 2]
     wall = gaussian_filter1d((lat > 1.2).astype(float), 14, mode='wrap') > .5; opn = ~(TUN | BRI)
-    for a, b in runs(opn & ~wall):
+    for a, b in cut(runs(opn & ~wall)):
         extrude('Rail', [(sgn*12.55-sgn*l, z) for l, z in (beam if sgn < 0 else beam)][::1 if sgn < 0 else -1], M['Steel'], a, min(b, N))
-        for i in range(a, b, 2): posts.append((i, sgn))
-    for a, b in runs(opn & wall): extrude('Jersey', [(sgn*12.75+l, z) for l, z in jersey][::-1], M['Concrete'], a, min(b, N), smooth=False)
+        for i in range(a, b, 3): posts.append((i, sgn))
+    for a, b in cut(runs(opn & wall)): extrude('Jersey', [(sgn*12.75+l, z) for l, z in jersey][::-1], M['Concrete'], a, min(b, N), smooth=False)
 V = []; F = []; C = []
+lasts = {p for p, q in zip(posts, posts[1:]) if p[0]//440 != q[0]//440}
 for i, sg in posts:                                      # I-beam posts merged
     k = len(V)
     for z in (-.6, .74):
         for u, w in ((-.05,-.04),(.05,-.04),(.05,.04),(-.05,.04)): V.append(at(i, sg*(12.66)+u, z)+T[i]*w); C.append((RSV[i], SKY[i], 1))
     F += [(k,k+1,k+5,k+4),(k+1,k+2,k+6,k+5),(k+2,k+3,k+7,k+6),(k+3,k,k+4,k+7),(k+4,k+5,k+6,k+7)]
-    if len(V) > 2500 or (i, sg) == posts[-1]: grid_obj('Post', V, F, M['Steel'], np.array(C), smooth=False); V = []; F = []; C = []
+    if len(V) > 1800 or (i, sg) == posts[-1] or (i, sg) in lasts: grid_obj('Post', V, F, M['Steel'], np.array(C), smooth=False); V = []; F = []; C = []
 # rumble strips on corner insides
 for sgn in (1, -1):
     for a, b in runs((sgn*K > 1/170) & ~TUN & ~BRI):
@@ -108,33 +111,33 @@ for sgn in (1, -1):
             for q_ in range(3): f = (k+q_, k+q_+1, k+q_+5, k+q_+4); F.append(f if sgn > 0 else f[::-1])
         o = grid_obj('Curb', V, F, M['Curb'], np.array(C), smooth=False); fix = o.data
         if fix.polygons[1].normal.z < 0: fix.flip_normals()
-# bridge
+# bridge: viaduct carried by pairs of canted concrete arches that rise beside the road (four spans)
 b0, b1 = br
-for sgn in (1, -1): extrude('Parapet', [(sgn*12.75+l, z) for l, z in [(-.22,-.3),(-.22,.10),(-.10,.30),(-.09,.82),(.12,.82),(.14,-.3)]][::-1], M['Concrete'], b0, b1, smooth=False)
-extrude('Deck', [(13.7,-.12),(13.7,-.75),(9.6,-1.4),(6.8,-2.9),(-6.8,-2.9),(-9.6,-1.4),(-13.7,-.75),(-13.7,-.12)], M['Concrete'], b0-1, b1+1, smooth=False)
-extrude('Deck', [(13.7,-.75),(13.7,-.12),(12.6,-.09)][::-1], M['Concrete'], b0-1, b1+1, smooth=False); extrude('Deck', [(-12.6,-.09),(-13.7,-.12),(-13.7,-.75)][::-1], M['Concrete'], b0-1, b1+1, smooth=False)
 def box(name, c, t, u, hx, hy, z0, z1, m, k=1., sun=1.):
-    V = []; 
+    V = []
     for z, s in ((z0, 1.), (z1, k)):
         for a, b in ((-1,-1),(1,-1),(1,1),(-1,1)): p = np.array(c)+t*a*hx*s+u*b*hy*s; V.append((p[0], p[1], z))
-    o = grid_obj(name, V, [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)], m, np.tile([[sun, 1, 1]], (8, 1)), smooth=False); return o
-mid = (b0+b1)//2; py = [b0+int((b1-b0)*.27), b0+int((b1-b0)*.73)]; tri = lambda a: np.r_[a[:2], 0]/np.linalg.norm(a[:2])
-for i in range(b0+14, b1-8, 26):
-    if min(abs(i-p) for p in py) < 14: continue
-    box('Pier', P[i], tri(T[i]), LN[i], 1.2, 5.4, -14, P[i, 2]-2.85, M['Concrete'], .82)
-for i in py:                                             # cable-stayed A pylons
-    t_, z = tri(T[i]), P[i, 2]; box('Pylon', P[i], t_, LN[i], 4, 17.2, -14, 3.5, M['Concrete'], .9)
+    return grid_obj(name, V, [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)], m, np.tile([[sun, 1, 1]], (8, 1)), smooth=False)
+tri = lambda a: np.r_[a[:2], 0]/np.linalg.norm(a[:2])
+for sgn in (1, -1): extrude('Parapet', [(sgn*12.75+l, z) for l, z in [(-.22,-.3),(-.22,.10),(-.10,.30),(-.09,.82),(.12,.82),(.14,-.3)]][::-1], M['Concrete'], b0, b1, smooth=False)
+extrude('Deck', [(13.7,-.12),(13.7,-.95),(10.6,-1.7),(-10.6,-1.7),(-13.7,-.95),(-13.7,-.12)], M['Concrete'], b0-1, b1+1, smooth=False, step=2)
+extrude('Deck', [(13.7,-.95),(13.7,-.12),(12.6,-.09)][::-1], M['Concrete'], b0-1, b1+1, smooth=False, step=2); extrude('Deck', [(-12.6,-.09),(-13.7,-.12),(-13.7,-.95)][::-1], M['Concrete'], b0-1, b1+1, smooth=False, step=2)
+SPAN = np.linspace(b0+3, b1-3, 5); rise = lambda s: -5.5+19.5*(1-(2*s-1)**2)
+for a, b in zip(SPAN, SPAN[1:]):
     for sg in (1, -1):
-        A = P[i]+LN[i]*sg*15.6; B_ = P[i]+LN[i]*sg*1.3; V = []
-        for c, zz, hx, hy in ((A, -12, 2.1, 1.3), (P[i]+LN[i]*sg*14.9, z+4, 1.7, 1.0), (B_, z+52, 1.25, .85), (B_, z+62, 1.2, .85)):
-            for a, b in ((-1,-1),(1,-1),(1,1),(-1,1)): p = c+t_*a*hx+LN[i]*b*hy; V.append((p[0], p[1], zz))
-        F = [(q_*4+a, q_*4+(a+1) % 4, q_*4+4+(a+1) % 4, q_*4+4+a) for q_ in range(3) for a in range(4)]+[(12,13,14,15)]; o = grid_obj('Pylon', V, F, M['Concrete'], np.ones((16, 3)), smooth=False); fix_normals(o)
-        for k in range(1, 11):
-            for dr_ in (1, -1):
-                j = i+dr_*k*5
-                if not b0-6 < j < b1+6: continue
-                a, b = at(j, sg*13.25, .1), np.array([*(P[i]+LN[i]*sg*1.6)[:2], z+34+k*2.4]); o = tube('Cable', [a, b], .085, M['White'], 5); C = np.ones((len(o.data.vertices), 4), np.float32); c = o.data.color_attributes.new('COLOR_0', 'FLOAT_COLOR', 'POINT'); c.data.foreach_set('color', C.ravel()); ALL.append(o)
-    box('Pylon', P[i], t_, LN[i], 1.3, 12.6, z+13.2, z+15.4, M['Concrete'])
+        V = []; C = []; ns = 18
+        for q_ in range(ns+1):
+            s_ = q_/ns; h = rise(s_); i = a+(b-a)*s_; i0 = int(i); c = at(i0, 0, 0)*(1-i+i0)+at(i0+1, 0, 0)*(i-i0); lt = 15.1+.17*max(h, -3); th = .95-.25*math.sin(math.pi*s_); sl = -4*19.5*(2*s_-1)/((b-a)*DS); e = np.array([*(T[i0, :2]*-sl), 1.])/math.hypot(1, sl)
+            for u, v in ((-.72, -th), (.72, -th), (.72, th), (-.72, th)): V.append(c+LN[i0]*sg*(lt+u)+[0, 0, h]+e*v); C.append((1, 1, 1))
+        F = [(q_*4+k, q_*4+(k+1) % 4, q_*4+4+(k+1) % 4, q_*4+4+k) for q_ in range(ns) for k in range(4)]; o = grid_obj('Arch', V, F, M['Concrete'], np.array(C), smooth=False); fix_normals(o)
+        for q_ in np.arange(a+4, b-3, 3.4):               # hangers
+            h = rise((q_-a)/(b-a))
+            if h < 2.2: continue
+            i = int(q_); p0, p1 = at(i, sg*13.45, -.1), at(i, sg*(15.1+.17*h), 0)+[0, 0, h-.6]; o = tube('Cable', [p0, p1], .06, M['White'], 4); C_ = np.ones((len(o.data.vertices), 4), np.float32); c = o.data.color_attributes.new('COLOR_0', 'FLOAT_COLOR', 'POINT'); c.data.foreach_set('color', C_.ravel()); ALL.append(o)
+for k, i in enumerate(SPAN):                              # flared piers under the springings, transverse beam
+    i = int(i); t_, z = tri(T[i]), P[i, 2]
+    for sg in (1, -1): box('Pier', P[i]+LN[i]*sg*11.6, t_, LN[i], 1.5, 3.2, -14, z-3.2, M['Concrete'], 1.); box('Pier', P[i]+LN[i]*sg*13.6, t_, LN[i], 1.35, 1.9, z-9, z-2.6, M['Concrete'], 1.25)
+    box('Pier', P[i], t_, LN[i], 1.2, 13.4, z-4.2, z-1.6, M['Concrete'])
 # tunnel
 u0, u1 = tu[0]-1, tu[1]+1; R_ = 12.95; arch = [(R_, -.2), (R_, 1.05), (R_+.0, 2.6)]+[(R_*math.cos(a), 2.6+5.4*math.sin(a)) for a in np.linspace(0, math.pi, 21)[1:-1]]+[(-R_, 2.6), (-R_, 1.05), (-R_, -.2)]
 extrude('Tunnel', arch, M['TunnelWall'], u0, u1, seglen=70)
@@ -158,7 +161,6 @@ for i in range(u0+3, u1-2, 6):
     for sg in (1, -1):
         c = at(i, sg*6.4, 7.0); o = box('TLamp', c, tri(T[i]), LN[i], 1.3, .16, c[2]-.05, c[2]+.05, M['Lamp'])
 keepout = []
-import landmarks
 def lm_add(name, V, F, m, col, uv, smooth): return grid_obj(name, V, F, m, col, uv, smooth)
 landmarks.build(lm_add, M, TZ, keepout)
 tris = sum(len(o.data.polygons)*(1 if o.data.polygons[0].loop_total == 3 else 2) for o in ALL); print('objects', len(ALL), 'tris', tris)
@@ -168,8 +170,7 @@ grp = defaultdict(list)
 for o in ALL:
     n = o.name.split('.')[0]
     if n[:2] in ('T_', 'F_') or n in ('Road',): continue
-    if n.split('_')[0] in ('Village', 'Harbour'): grp[(o.data.materials[0].name, n.split('_')[0])].append(o); continue
-    v = np.mean([tuple(x.co) for x in list(o.data.vertices)[:: max(1, len(o.data.vertices)//8)]], 0); i = tree.query(v[:2])[1]; grp[(o.data.materials[0].name, i//220)].append(o)
+    v = np.mean([tuple(x.co) for x in list(o.data.vertices)[:: max(1, len(o.data.vertices)//8)]], 0); i = tree.query(v[:2])[1]; grp[(o.data.materials[0].name, i//440)].append(o)
 KEEP = [o for o in ALL if o.name[:2] in ('T_', 'F_') or o.name.startswith('Road')]
 for (m, b), os_ in grp.items(): KEEP.append(join(os_, f"{m}_{b}") if len(os_) > 1 else os_[0])
 print('draws', len(KEEP)); bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in KEEP]
@@ -178,35 +179,47 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(RAW, 'world.glb'), use_selection
 json.dump(dict(keepout=[[float(v) for v in k] for k in keepout], info=landmarks.INFO), open(os.path.join(RAW, 'landmarks.json'), 'w'), default=float); np.savez(os.path.join(RAW, 'terrain.npz'), pts=pts, z=zs)
 
 # ------------------------------------------------------------------ scatter
-KO = np.array(keepout); kot = cKDTree(KO[:, :2]); cnt = {'pine': 1900, 'cypress': 560, 'oak': 1500, 'palm': 190, 'bush': 5600, 'grass': 15000}; KIND = list(cnt); SC = []
+KO = np.array(keepout); kot = cKDTree(KO[:, :2]); cnt = {'fanpalm': 150, 'canary': 90, 'eucalyptus': 420, 'oak': 1150, 'cypress': 0, 'bush': 11500, 'grass': 11000}; cnt.pop('cypress'); KIND = list(cnt); SC = []
 GX, GY = np.meshgrid(gx, gy, indexing='ij'); slope = np.hypot(*np.gradient(H, CELL)); dens = fbm(GX, GY, 1/130, 4, 71); SV = sunvis(GX, GY, H)
+house = cKDTree(KO[:, :2]); cap = lambda x, y: np.where((x > -690) & (x < 470) & (y > -322) & (y+322 < .31*(x+700)), 13+.20*(y+322), 1e3)      # sight line to the sign
+def put(k, x, y, z=None, r1=None, view=None, sun=None):
+    """view: which of the four individuals (the engine takes floor(rand2 * 997) % 4)"""
+    z = float(TZ(x, y)[0]) if z is None else z; r2 = rng.random()
+    if view is not None: r2 = ((rng.integers(0, 249))*4+view+.5)/997
+    SC.append((KIND.index(k), x, z, -y, rng.random() if r1 is None else r1, r2, float(sunvis(x, y, z+2)[0]) if sun is None else sun))
 for k, n in cnt.items():
-    got = 0; tries = 0; near = {'grass': 30, 'bush': 89, 'palm': 29}.get(k, 330)
+    got = 0; tries = 0; near = {'grass': 30, 'bush': 250, 'fanpalm': 150, 'canary': 90}.get(k, 330)
     while got < n and tries < 60:
-        tries += 1; i = rng.integers(0, N, 9000); lo = {'grass': 13.8, 'bush': 15.5, 'palm': 17.8, 'cypress': 18}.get(k, 21.5); lat = (lo+(near-lo)*rng.random(9000)**(1.7 if k != 'palm' else 3))*rng.choice([-1, 1], 9000)
-        x, y = P[i, 0]+LN[i, 0]*lat, P[i, 1]+LN[i, 1]*lat; d, j = tree.query(np.stack([x, y], 1)); z = TZ(x, y); sl = smp(slope, x, y); dn = smp(dens, x, y); r = rng.random(9000)
-        ok = (d > lo-.1) & (z > 2.2) & (x > x0+10) & (x < x1-10) & (y > y0+10) & (y < y1-10) & ~(TUN[j] & (d < 30)) & ~(BRI[j] & (d < 19))
-        la_ = latof(x, y, j); kd = kot.query_ball_point(np.stack([x, y], 1), 24); ok &= np.array([not any(math.hypot(x[a]-KO[b, 0], y[a]-KO[b, 1]) < KO[b, 2]+(1 if k in ('grass', 'bush') else 2.5) for b in kd[a]) for a in range(len(x))])
-        cst = (j < br[0]) | (j > N-75); sea = cst & (la_ < 0); vill = (j > br[1]) & (j < 1020); wst = j > 1690          # zones: coast, cape village, western descent
-        if k in ('pine', 'oak'): ok &= ~sea & ~(cst & (d < 28)) & ~((j > br[1]) & (j < 680) & (la_ < 0))            # keep the sea view open
-        if k == 'cypress': ok &= ~sea | (r < .06)
-        if k == 'bush': ok &= ~sea | (r < .55)
-        ok &= {'pine': (sl < .75) & (dn > -.05) & (r < .8), 'cypress': (sl < .6) & ((dn < -.02) | vill), 'oak': (sl < .7) & (dn > -.12), 'palm': (sl < .6) & (P[j, 1] < -200) & ~sea & ~((la_ > 0) & (la_ < 45) & ((j > N-28) | (j < 62))), 'bush': sl < .95, 'grass': sl < .85}[k]
+        tries += 1; i = rng.integers(0, N, 9000); lo = {'grass': 13.8, 'bush': 15.5, 'fanpalm': 18, 'canary': 19}.get(k, 21.5); lat = (lo+(near-lo)*rng.random(9000)**(1.25 if k == 'bush' else 1.7))*rng.choice([-1, 1], 9000)
+        x, y = P[i, 0]+LN[i, 0]*lat, P[i, 1]+LN[i, 1]*lat; d, j = tree.query(np.stack([x, y], 1)); z = TZ(x, y); sl = smp(slope, x, y); dn = smp(dens, x, y); q = rng.random(9000)
+        ok = (d > lo-.1) & (z > 4.0) & (x > x0+10) & (x < x1-10) & (y > y0+10) & (y < y1-10) & ~(TUN[j] & (d < 30) & (z < P[j, 2]+16)) & ~(BRI[j] & (d < 24))
+        la_ = latof(x, y, j); kd = kot.query_ball_point(np.stack([x, y], 1), 14); ok &= np.array([not any(math.hypot(x[a]-KO[b, 0], y[a]-KO[b, 1]) < KO[b, 2]+(0 if k in ('grass', 'bush') else 1.5) for b in kd[a]) for a in range(len(x))])
+        strip_ = (j < br[0]) | (j > N-75); sea = strip_ & (la_ < 0); pad = np.where(la_ > 0, PADL[j], PADR[j]) > 2; flat = pad & (d < 46); hs = house.query(np.stack([x, y], 1))[0]; u, v = (np.stack([x, y], -1)-SIGN_C)@SIGN_D, (np.stack([x, y], -1)-SIGN_C)@SIGN_U; sg = (np.abs(v) < 118) & (u > 20) & (u < 190)
+        ok &= ~sea & ~(flat & (d < 24)) & (z+{'eucalyptus': 15, 'oak': 7, 'fanpalm': 20, 'canary': 9}.get(k, 1) < cap(x, y))
+        ok &= {'eucalyptus': (sl < .5) & (dn > .02) & ~sg & (d < 210), 'oak': (sl < .55) & ((dn > .0) | (hs < 22)) & ~(sg & (u < 0)), 'fanpalm': (sl < .35) & (hs < 26) & ~sg, 'canary': (sl < .3) & (hs < 24) & ~sg, 'bush': (sl < .95) & (sm(-.35, .25, dn) > q*.8), 'grass': (sl < .85) & ~flat}[k]
         w = np.where(ok)[0][:max(0, n-got)]
-        for q_ in w: SC.append((KIND.index(k), x[q_], z[q_], -y[q_], rng.random(), rng.random(), float(sunvis(x[q_:q_+1], y[q_:q_+1], z[q_:q_+1]+2)[0]) if k != 'grass' else float(smp(SV, x[q_:q_+1], y[q_:q_+1])[0])))
+        for a in w: put(k, x[a], y[a], z[a], None, (3 if hs[a] < 13 and rng.random() < .5 else int(rng.choice([0, 1, 2], p=[.50, .32, .18]))) if k == 'bush' else (2 if rng.random() < .07 else int(rng.choice([0, 1, 3]))) if k == 'grass' else None, float(smp(SV, x[a:a+1], y[a:a+1])[0]) if k == 'grass' else None)
         got += len(w)
-    if k == 'palm':                                      # regular avenue on the sea side + harbour front
-        for a in range(6, br[0]-6, 13):
-            p = P[a]-LN[a]*17.4; got += 1; SC.append((KIND.index(k), p[0], float(TZ(p[0], p[1])[0]), -p[1], rng.random()*.6+.2, rng.random(), float(sunvis(p[0], p[1], p[2]+4)[0])))
-        for x_ in np.linspace(231, 353, 13): y_ = -105+float(((x_-292)/20)**2*.4); zz_ = TZ(x_, y_+0)[0]; SC.append((KIND.index(k), x_, 2.7, -np.interp(x_, *zip(*landmarks.INFO['quay'])), .3, rng.random(), 1.)); got += 1
+    if k == 'fanpalm':                                    # avenue: both sides of the boulevard, the west strip, the marina and the pier head
+        for a, b, st, l in ((N-86, N+22, 9, 16.4), (N+26, N+376, 14, 16.4), (N-56, N+378, 7, -16.6), (1938, 2050, 9, 16.5), (1884, 2002, 9, -16.5), (2070, N-90, 8, -17.5), (562, 690, 11, -16.4)):
+            for c, i in enumerate(range(a, b, st)):
+                if any(abs(i % N-q % N) < 5 for q in landmarks.CROSS) and l > 0 or (l > 0 and 7 <= i-N < 20): continue
+                p = at(i+rng.integers(-1, 2), l+rng.normal(0, .25), -.15); put(k, p[0], p[1], p[2] if abs(l) < 17 else None, .15+.75*rng.random()**1.3)
+        for x_ in np.linspace(228, 356, 12): y_ = np.interp(x_, *zip(*landmarks.INFO['quay'])); put(k, x_, y_-3, 2.7, .3*rng.random())
+        for _ in range(26): i = rng.integers(0, 330); p = P[i, :2]-LN[i, :2]*rng.uniform(46, 80); put(k, *p, None, .5*rng.random())
+    if k == 'canary':
+        for i in range(N-52, N+372, 14): p = at(i, -20.3, -.2); put(k, p[0], p[1], p[2], .1+.4*rng.random())
+    if k == 'bush':                                       # hedge of bougainvillea, sage and agave on the bluff edge
+        for i in range(N-56, N+374): p = at(i, -23.2-rng.random()*2, 0); put(k, p[0], p[1], None, .4*rng.random(), int(rng.choice([0, 1, 2, 3], p=[.3, .3, .15, .25])))
     print(k, got, flush=True)
 np.array(SC, np.float32).tofile(os.path.join(OUT, 'scatter.bin'))
 r3 = lambda a, n=3: [round(float(v), n) for v in a]
 chev = []
+ENV = dict(time='sunset', ground=[1.45, 1.12, .72], fog=[.74, .56, .43], haze=[2.5, 1.35, .60], hor=[1.35, .98, .72], sun=[1, .69, .40], sunI=8.4, envI=1.5, fogD=.00028)
 for sgn in (1, -1):
     for a, b in runs((sgn*K > 1/125) & ~TUN & ~BRI):
         for i in range(a, b, 9): chev.append([int(i), -sgn])
-json.dump(dict(name='코스타 세레나', ds=DS, n=N, half=HALF, wall=WALL, tunnelU=round(float(sum(math.dist(a, b) for a, b in zip(arch, arch[1:]))), 4), x=r3(P[:, 0]), y=r3(P[:, 2]), z=r3(-P[:, 1]), k=r3(K, 5), bank=r3(bank, 4), sun=r3(RSV, 2), sky=r3(SKY, 2), tunnel=[int(v) for v in (u0, u1)], bridge=[int(v) for v in (b0, b1)],
+json.dump(dict(name='로스앤젤레스', garage=round((N-14)*DS, 1), env=ENV, ds=DS, n=N, half=HALF, wall=WALL, tunnelU=round(float(sum(math.dist(a, b) for a, b in zip(arch, arch[1:]))), 4), x=r3(P[:, 0]), y=r3(P[:, 2]), z=r3(-P[:, 1]), k=r3(K, 5), bank=r3(bank, 4), sun=r3(RSV, 2), sky=r3(SKY, 2), tunnel=[int(v) for v in (u0, u1)], bridge=[int(v) for v in (b0, b1)],
     chevrons=chev, kinds=KIND, sunDir=r3([math.cos(SUN_AZ)*math.cos(SUN_EL), math.sin(SUN_EL), -math.sin(SUN_AZ)*math.cos(SUN_EL)], 5)), open(os.path.join(OUT, 'track.json'), 'w'), separators=(',', ':'))
 # ------------------------------------------------------------------ preview
 from PIL import Image, ImageDraw
